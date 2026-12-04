@@ -7,8 +7,9 @@ Changes over original
 ---------------------
 - Strips embedded header rows (artifact of some simulation log exporters where
   the column names appear as a data row mid-file, e.g. row 16 in the JK-FF CSV).
-- Records 1-based file_row on every row immediately after load so downstream
-  phases can trace any selected test back to its exact CSV line.
+- Records file_row = the physical CSV line number of every row (header is
+  line 1) so any selected test can be traced back to its exact CSV line.
+  Embedded header rows are skipped without renumbering.
 - validate_data() no longer calls sys.exit(); it returns False and lets the
   caller decide how to handle it (makes unit testing possible).
 - compute_statistics() uses the cleaned df (header rows stripped) so counts
@@ -101,15 +102,20 @@ def resolve_default_data_path() -> Path:
 
 def _strip_embedded_headers(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Remove rows where the 'result' column literally equals the string 'result'.
+    Remove repeated header rows embedded mid-file.
 
     Some simulation log exporters repeat the header row mid-file (e.g. at the
     start of each seed block). These rows corrupt numeric coercion and inflate
-    row counts. This function strips them safely and reports how many were found.
+    row counts. A row is treated as a header when at least half of its cells
+    equal their own column name (case-insensitive). This must run BEFORE column
+    aliasing, because the embedded rows carry the ORIGINAL names (e.g.
+    'PassFail', 'Result') rather than the aliased ones.
     """
-    if "result" not in df.columns:
+    if df.empty:
         return df
-    mask = df["result"].astype(str).str.strip().str.lower() == "result"
+    cells = df.astype(str).apply(lambda s: s.str.strip().str.lower())
+    names = pd.Series([str(c).strip().lower() for c in df.columns], index=df.columns)
+    mask = cells.eq(names, axis=1).mean(axis=1) >= 0.5
     n_bad = int(mask.sum())
     if n_bad > 0:
         print(f"  ⚠  Stripped {n_bad} embedded header row(s) from data.")
@@ -141,7 +147,11 @@ def load_test_data(file_path: str | Path) -> pd.DataFrame:
         print(f"✗ File not found: {p}")
         sys.exit(1)
     try:
-        df = pd.read_csv(p)
+        # Keep blank lines as all-NaN rows so the row index maps 1:1 to the
+        # physical CSV line number (header = line 1, first data row = line 2).
+        df = pd.read_csv(p, skip_blank_lines=False)
+        df["file_row"] = df.index + 2
+        df = df.dropna(how="all", subset=[c for c in df.columns if c != "file_row"])
         print(f"✓ Loaded {len(df)} rows from {p}")
         return df
     except Exception as exc:
@@ -312,9 +322,9 @@ def load_and_prepare(data_path: str | Path) -> pd.DataFrame:
     Steps
     -----
     1. Read CSV from disk.
-    2. Apply column name aliases for cross-circuit compatibility.
+    2. Record file_row = physical CSV line number for traceability.
     3. Strip embedded header rows (common simulator log artifact).
-    4. Add 1-based file_row for traceability.
+    4. Apply column name aliases for cross-circuit compatibility.
     5. Coerce numeric columns.
     6. Validate required columns and numeric integrity.
     7. Compute and print statistics.
@@ -328,14 +338,13 @@ def load_and_prepare(data_path: str | Path) -> pd.DataFrame:
     print("  PHASE 1: DATA LOADING AND EXPLORATION")
     print("─" * 60)
 
-    df = load_test_data(data_path)
+    df = load_test_data(data_path)   # also sets file_row = physical CSV line
+
+    # ── cleaning (header rows carry original names, so strip before aliasing) ─
+    df = _strip_embedded_headers(df)
 
     # ── apply column aliases ──────────────────────────────────────────────────
     df = _apply_column_aliases(df)
-
-    # ── cleaning ─────────────────────────────────────────────────────────────
-    df = _strip_embedded_headers(df)
-    df["file_row"] = range(1, len(df) + 1)   # stable 1-based index
     df = _coerce_numeric_columns(df)
 
     # ── validation ───────────────────────────────────────────────────────────

@@ -37,8 +37,28 @@ FIXED  runtime_norm = sim_time / max(sim_time).  sim_time is a simulation
        or absent; uses a constant 1.0 when both are zero.
        runtime_norm is KEPT for backward compatibility.
 
-ADDED  coverage_set — frozenset({(J,K,RST,Q,result)}) for each row.
-       Used by the greedy set-cover selector in test_selection_agent.
+FIXED  (Dec 2026) Label leakage. Pins used to be classified as inputs when
+       their FAIL rate varied, so outputs (q, act_Q …) became "inputs" and
+       fail_rate_combo/is_critical reproduced the row's own result. Column
+       roles are now detected by NAME (detect_column_roles); outcomes
+       (result, observed outputs) never enter the state or the criticality key.
+
+FIXED  (Dec 2026) coverage_set used to include the observed outputs and the
+       result, which are only known after a test runs. It now holds the
+       stimulus-side bin: inputs + expected values + previous state. For
+       sequential outputs (q, count …) a prev_<pin> column is derived per seed
+       so flip-flop coverage is over transitions, not snapshots.
+
+FIXED  (Dec 2026) Non-numeric columns (e.g. TestName) passed the "binary"
+       check and became NaN inside state tuples; NaN != NaN made every row a
+       unique state. Only numeric columns are used now and NaN is normalised.
+
+FIXED  (Dec 2026) Multi-bit columns (A, B, Expected …) were ignored. Columns
+       with <= MAX_STATE_LEVELS values are used as-is; wider ones are binned.
+
+FIXED  (Dec 2026) runtime_cost no longer uses sim_time (a timestamp). It is
+       each test's share of full-suite runtime: test_runtime when available,
+       else equal cost.
 
 ADDED  fail_count_norm_recalc — fail_count normalised by the dataset maximum,
        recomputed cleanly on the clean df (original could divide by 0 if
@@ -55,8 +75,9 @@ Usage
 
 from __future__ import annotations
 
+import re
 import warnings
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -85,45 +106,150 @@ def _safe_div(series: pd.Series, divisor: float) -> pd.Series:
     return series / divisor
 
 
-def _infer_input_output_cols(df: pd.DataFrame):
-    """
-    Infer circuit input and output pin columns from the DataFrame.
 
-    Returns (input_cols, output_cols) by checking which binary columns
-    show variation in fail rate (inputs) vs. which reflect outcomes (outputs).
+# ──────────────────────────────────────────────────────────────────────────────
+# Column-role detection (stimulus vs. outcome)
+# ──────────────────────────────────────────────────────────────────────────────
+#
+# Test selection happens BEFORE tests run on a new RTL version, so the
+# coverage "state" a test exercises must be built only from what is known up
+# front: the stimulus (inputs), the reference model's expected values, and the
+# previous state of sequential elements. Observed DUT outputs and the PASS/FAIL
+# result are OUTCOMES — using them as state (or as a criticality key) leaks
+# the label into the selector.
+
+MAX_STATE_LEVELS = 32   # numeric columns with more distinct values are binned
+
+_META_NAMES = {
+    "module", "test", "testname", "test_name", "seed", "test_id", "testid",
+    "rtl_version", "git_commit", "commit", "fail_count", "fail_percentage",
+    "sim_time", "test_runtime", "runtime", "coverage", "coverage_percent",
+    "deltacov", "delta_cov", "file_row", "result", "pass_fail", "passfail",
+    "status", "cycle", "index", "id", "run_time_ns", "time",
+}
+_DERIVED_NAMES = {
+    "coverage_norm", "fail_rate", "runtime_norm", "fail_count_norm",
+    "j_input", "k_input", "rst_disabled", "j_k_toggle", "target",
+    "result_clean", "fail_rate_combo", "is_critical", "runtime_cost",
+    "coverage_set", "state_key", "priority_score", "priority_score_norm",
+    "priority_score_final",
+}
+# Bare output-pin names (no exp_/act_ prefix) — treated as observed outputs.
+_OUTPUT_PIN_NAMES = {
+    "q", "qn", "q_bar", "qbar", "out", "dout", "y", "z", "sum", "carry",
+    "cout", "diff", "borrow", "count", "state", "next_state", "gt", "eq", "lt",
+}
+# Output pins whose previous value is part of a sequential circuit's state.
+_SEQUENTIAL_OUTPUT_NAMES = {"q", "qn", "q_bar", "qbar", "count", "state"}
+
+_RE_PREV = re.compile(r"^(?i:prev(?:ious)?)(?:_|[A-Z0-9]|$)")
+_RE_EXP = re.compile(r"^(?i:exp(?:ected)?)(?:_|[A-Z0-9]|$)")
+_RE_ACT = re.compile(r"^(?i:act(?:ual)?)(?:_|[A-Z0-9]|$)")
+
+
+def _is_numeric_col(s: pd.Series) -> bool:
+    present = s.notna().sum()
+    if present == 0:
+        return False
+    return pd.to_numeric(s, errors="coerce").notna().sum() >= 0.9 * present
+
+
+def detect_column_roles(
+    df: pd.DataFrame,
+    input_cols: Optional[List[str]] = None,
+    output_cols: Optional[List[str]] = None,
+) -> Dict[str, List[str]]:
     """
-    meta = {
-        "seed", "file_row", "rtl_version", "git_commit",
-        "test", "module", "fail_count", "fail_percentage",
-        "sim_time", "test_runtime", "coverage", "result",
-        # phase2 derived columns
-        "coverage_norm", "fail_rate", "runtime_norm", "fail_count_norm",
-        "j_input", "k_input", "rst_disabled", "j_k_toggle", "target",
+    Classify columns by NAME into circuit roles (never by fail rate):
+
+      inputs      stimulus pins (j, k, rst, A, B, T, Input_Enable …)
+      expected    reference-model values (exp_*, Expected*) — known pre-run
+      prev_state  previous-state columns (prev_*)
+      outputs     bare observed output pins (q, sum, carry …) — outcome
+      observed    actual DUT values (act_*, Actual*) — outcome
+
+    Explicit input_cols / output_cols override the inferred inputs/outputs.
+    """
+    roles: Dict[str, List[str]] = {
+        "inputs": [], "expected": [], "prev_state": [], "outputs": [], "observed": [],
     }
-    binary_candidates = [
-        c for c in df.columns
-        if c not in meta
-        and pd.to_numeric(df[c], errors="coerce").dropna().isin([0.0, 1.0]).all()
-        and df[c].nunique(dropna=True) <= 2
-    ]
+    for col in df.columns:
+        name = str(col).strip()
+        low = name.lower()
+        if (low in _META_NAMES or low in _DERIVED_NAMES or low.endswith("_high")
+                or "time" in low or "cov" in low):
+            continue
+        if not _is_numeric_col(df[col]):
+            continue
+        if _RE_PREV.match(name):
+            roles["prev_state"].append(col)
+        elif _RE_EXP.match(name):
+            roles["expected"].append(col)
+        elif _RE_ACT.match(name):
+            roles["observed"].append(col)
+        elif low in _OUTPUT_PIN_NAMES:
+            roles["outputs"].append(col)
+        else:
+            roles["inputs"].append(col)
 
-    if "result" not in df.columns or not binary_candidates:
-        return binary_candidates, []
+    if output_cols is not None:
+        roles["outputs"] = [c for c in output_cols if c in df.columns]
+        for key in ("inputs", "expected", "prev_state", "observed"):
+            roles[key] = [c for c in roles[key] if c not in roles["outputs"]]
+    if input_cols is not None:
+        roles["inputs"] = [c for c in input_cols if c in df.columns]
+        for key in ("expected", "prev_state", "outputs", "observed"):
+            roles[key] = [c for c in roles[key] if c not in roles["inputs"]]
+    return roles
 
-    fail_mask = (df["result"].str.upper().str.strip() == "FAIL").astype(float)
-    input_cols, output_cols = [], []
-    for col in binary_candidates:
-        col_num = pd.to_numeric(df[col], errors="coerce").fillna(0)
-        try:
-            by_val = df.groupby(col)["result"].apply(
-                lambda x: (x.str.upper().str.strip() == "FAIL").mean()
-            )
-            spread = float(by_val.max() - by_val.min()) if len(by_val) > 1 else 0.0
-            (input_cols if spread > 0.05 else output_cols).append(col)
-        except Exception:
-            input_cols.append(col)
 
-    return input_cols, output_cols
+def _derive_prev_state(df: pd.DataFrame, roles: Dict[str, List[str]]) -> pd.DataFrame:
+    """
+    For sequential output pins (q, count, state …) without an existing prev_*
+    column, add prev_<pin> = the pin's value on the previous row of the same
+    seed (file order). The first row of each sequence gets -1 (unknown).
+    """
+    existing = {str(c).lower() for c in roles["prev_state"]}
+    for col in roles["outputs"]:
+        low = str(col).lower()
+        if low not in _SEQUENTIAL_OUTPUT_NAMES:
+            continue
+        new_col = f"prev_{col}"
+        if new_col.lower() in existing or new_col in df.columns:
+            continue
+        vals = pd.to_numeric(df[col], errors="coerce")
+        if "seed" in df.columns:
+            prev = vals.groupby(df["seed"]).shift(1)
+        else:
+            prev = vals.shift(1)
+        df[new_col] = prev.fillna(-1)
+        roles["prev_state"].append(new_col)
+    return df
+
+
+def _bin_high_cardinality(s: pd.Series, n_bins: int = 8) -> pd.Series:
+    """
+    Bin a wide numeric column into boundary + quantile bins
+    (0 = minimum value, n+1 = maximum value, 1..n = quantile bins).
+    """
+    num = pd.to_numeric(s, errors="coerce")
+    codes = pd.qcut(num, q=n_bins, labels=False, duplicates="drop") + 1
+    codes = codes.where(num != num.min(), 0)
+    codes = codes.where(num != num.max(), n_bins + 1)
+    return codes
+
+
+def _state_value(v: Any) -> Any:
+    """Normalise a state cell so equal values hash/compare equal (no NaN)."""
+    if v is None or (isinstance(v, float) and np.isnan(v)):
+        return "NA"
+    if isinstance(v, (float, np.floating)) and float(v).is_integer():
+        return int(v)
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (float, np.floating)):
+        return round(float(v), 6)
+    return v
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -153,33 +279,41 @@ def create_features(
     j_k_toggle         1 when J==1 AND K==1 (TOGGLE mode only — incomplete
                        criticality flag; use is_critical instead)
 
-    Enhanced features (new — correct for test selection)
-    ----------------------------------------------------
-    fail_rate_combo    Per-input-combination fault frequency across all seeds.
-                       Derived from the data; no circuit-specific code.
-    is_critical        1 when fail_rate_combo > 0 (covers ALL failing combos,
-                       not just TOGGLE).
-    runtime_cost       Normalised wall-clock cost. Uses test_runtime when
-                       available, falls back to sim_time with a warning.
-    coverage_set       frozenset({(input_pins..., output_pins..., result)})
-                       Used by greedy set-cover in test_selection_agent.
+    Enhanced features (correct for test selection)
+    ----------------------------------------------
+    state_key          Readable key of the coverage bin a test exercises,
+                       built ONLY from stimulus-side columns: inputs,
+                       expected (reference-model) values and previous state.
+                       Never includes observed outputs or the result.
+    coverage_set       frozenset({state tuple}) — same bin, used by greedy.
+    fail_rate_combo    Historical FAIL frequency of the test's coverage bin
+                       across all seeds (a stimulus-keyed prior, no label
+                       leakage from the row's own outcome columns).
+    is_critical        1 when fail_rate_combo > 0.
+    runtime_cost       Each test's share of total full-suite runtime (sums to
+                       1.0). Uses test_runtime when populated; otherwise every
+                       test costs the same (sim_time is a timestamp, not cost).
+
+    Column roles and state columns are stored in df.attrs["column_roles"] and
+    df.attrs["state_cols"].
     """
     df = df.copy()
     print("\n  Engineering features...")
 
     # ── numeric coercion ─────────────────────────────────────────────────────
-    # Core columns that are always numeric
     core_numeric = ["coverage", "fail_percentage", "sim_time", "test_runtime", "fail_count"]
     df = _coerce_numeric(df, core_numeric)
 
-    # Auto-detect and coerce binary state columns
-    if input_cols is None or output_cols is None:
-        detected_inputs, detected_outputs = _infer_input_output_cols(df)
-        input_cols = input_cols or detected_inputs
-        output_cols = output_cols or detected_outputs
-
-    all_state_cols = (input_cols or []) + (output_cols or [])
-    df = _coerce_numeric(df, all_state_cols)
+    # ── column roles (by name — never by fail rate) ──────────────────────────
+    roles = detect_column_roles(df, input_cols=input_cols, output_cols=output_cols)
+    pin_cols = [c for k in roles for c in roles[k]]
+    df = _coerce_numeric(df, pin_cols)
+    df = _derive_prev_state(df, roles)
+    input_cols = roles["inputs"]
+    print(
+        f"  ✓ column roles  inputs={roles['inputs']} expected={roles['expected']} "
+        f"prev_state={roles['prev_state']} outcome={roles['outputs'] + roles['observed']}"
+    )
 
     # ── legacy features ──────────────────────────────────────────────────────
 
@@ -196,17 +330,24 @@ def create_features(
     # runtime_norm (timestamp proxy — kept for backward compat)
     st_max = df["sim_time"].max() if "sim_time" in df.columns else 0
     df["runtime_norm"] = _safe_div(df["sim_time"], st_max + EPS)
-    print("  ✓ runtime_norm  (sim_time proxy; use runtime_cost for budgeted selection)")
+    print("  ✓ runtime_norm  (sim_time proxy; legacy only)")
 
-    # fail_count_norm
-    fc_max = df["fail_count"].max() if "fail_count" in df.columns else 0
-    df["fail_count_norm"] = _safe_div(df["fail_count"].fillna(0), fc_max + EPS)
+    # fail_count_norm (0 when the dataset has no fail_count column).
+    # fail_count is cumulative INCLUDING the current row, so subtract the
+    # row's own failure — otherwise the feature leaks this row's result.
+    prior_fails = df["fail_count"].fillna(0)
+    if "result" in df.columns:
+        own_fail = (df["result"].astype(str).str.upper().str.strip() == "FAIL").astype(float)
+        prior_fails = (prior_fails - own_fail).clip(lower=0)
+    fc_max = prior_fails.max()
+    fc_max = 0.0 if pd.isna(fc_max) else float(fc_max)
+    df["fail_count_norm"] = _safe_div(prior_fails, fc_max + EPS)
     print("  ✓ fail_count_norm")
 
-    # pin features (generic - create for all detected input columns)
+    # pin features (binary inputs only)
     pin_features_created = []
-    for col in (input_cols or []):
-        if col in df.columns:
+    for col in input_cols:
+        if df[col].dropna().isin([0, 1]).all():
             feature_name = f"{col}_high"
             df[feature_name] = (df[col] == 1).astype(int)
             pin_features_created.append(feature_name)
@@ -217,84 +358,72 @@ def create_features(
         df["k_input"] = (df["k"] == 1).astype(int)
         if "rst" in df.columns:
             df["rst_disabled"] = (df["rst"] == 0).astype(int)
-        df["j_k_toggle"] = ((df.get("j_input", 0) == 1) & (df.get("k_input", 0) == 1)).astype(int)
+        df["j_k_toggle"] = ((df["j_input"] == 1) & (df["k_input"] == 1)).astype(int)
         print("  ✓ j_input, k_input, rst_disabled, j_k_toggle (legacy JK features)")
     elif pin_features_created:
         print(f"  ✓ {', '.join(pin_features_created)} (auto-detected pin features)")
 
-    # ── enhanced features (BUG fixes) ────────────────────────────────────────
+    # ── coverage bins (stimulus-side state) ──────────────────────────────────
+    state_cols = roles["inputs"] + roles["expected"] + roles["prev_state"]
+    binned = []
+    state_frame = pd.DataFrame(index=df.index)
+    for col in state_cols:
+        if df[col].nunique(dropna=True) > MAX_STATE_LEVELS:
+            state_frame[col] = _bin_high_cardinality(df[col])
+            binned.append(col)
+        else:
+            state_frame[col] = df[col]
 
-    # Infer circuit pins if not provided
-    if input_cols is None or output_cols is None:
-        _ic, _oc = _infer_input_output_cols(df)
-        if input_cols is None:
-            input_cols = _ic
-        if output_cols is None:
-            output_cols = _oc
-
-    available_ic = [c for c in input_cols  if c in df.columns]
-    available_oc = [c for c in output_cols if c in df.columns]
-    state_cols   = available_ic + available_oc
-
-    # fail_rate_combo — BUG-2 fix
-    if available_ic and "result" in df.columns:
-        combo_total = df.groupby(available_ic)["result"].count().rename("_total")
-        combo_fail  = (
-            df[df["result"].str.upper().str.strip() == "FAIL"]
-            .groupby(available_ic)["result"]
-            .count()
-            .rename("_fails")
-        )
-        crit_df = pd.concat([combo_total, combo_fail], axis=1).fillna(0)
-        crit_df["_combo_fr"] = crit_df["_fails"] / crit_df["_total"]
-
-        def _get_combo_fr(row: pd.Series) -> float:
-            key = tuple(row[c] for c in available_ic)
-            try:
-                return float(crit_df.loc[key, "_combo_fr"])
-            except KeyError:
-                return 0.0
-
-        df["fail_rate_combo"] = df.apply(_get_combo_fr, axis=1)
-        print(f"  ✓ fail_rate_combo  (data-driven per input-combo, inputs={available_ic})")
-    else:
-        df["fail_rate_combo"] = 0.0
-        warnings.warn("fail_rate_combo defaulted to 0 — no input columns or result column found.")
-
-    # is_critical — BUG-2 fix
-    df["is_critical"] = (df["fail_rate_combo"] > 0).astype(int)
-    print("  ✓ is_critical  (fires for all failing input combos, not just TOGGLE)")
-
-    # runtime_cost — BUG-3 fix
-    if "test_runtime" in df.columns and df["test_runtime"].max() > 0:
-        rt_max = df["test_runtime"].max()
-        df["runtime_cost"] = (df["test_runtime"] / rt_max).clip(0, 1)
-        print("  ✓ runtime_cost  (from test_runtime — wall-clock)")
-    elif "sim_time" in df.columns and df["sim_time"].max() > 0:
-        df["runtime_cost"] = (df["sim_time"] / (df["sim_time"].max() + EPS)).clip(0, 1)
-        warnings.warn(
-            "runtime_cost: test_runtime is zero/absent; using sim_time as proxy. "
-            "Replace test_runtime with actual wall-clock execution time for "
-            "accurate budgeted selection."
-        )
-        print("  ✓ runtime_cost  (sim_time proxy — replace with test_runtime for accuracy)")
-    else:
-        df["runtime_cost"] = 1.0
-        print("  ✓ runtime_cost  (equal-cost assumption — no timing data available)")
-
-    # coverage_set — BUG-1 fix
-    if state_cols and "result" in df.columns:
-        df["coverage_set"] = df.apply(
-            lambda r: frozenset([tuple(r[c] for c in state_cols + ["result"])]),
-            axis=1,
-        )
-        print(f"  ✓ coverage_set  (state tuples for greedy set-cover, cols={state_cols + ['result']})")
+    if state_cols:
+        tuples = [
+            tuple(_state_value(v) for v in row)
+            for row in state_frame[state_cols].itertuples(index=False, name=None)
+        ]
+        df["coverage_set"] = [frozenset([t]) for t in tuples]
+        df["state_key"] = [
+            "|".join(f"{c}={v}" for c, v in zip(state_cols, t)) for t in tuples
+        ]
+        n_bins = len(set(tuples))
+        note = f", binned={binned}" if binned else ""
+        print(f"  ✓ coverage_set  ({n_bins} bins over cols={state_cols}{note})")
     else:
         df["coverage_set"] = None
-        warnings.warn("coverage_set not built — missing state or result columns.")
+        df["state_key"] = None
+        warnings.warn(
+            "coverage_set not built — no stimulus columns detected. "
+            "Pass input_cols=[...] explicitly for this dataset."
+        )
+        print("  ⚠  coverage_set NOT built — no stimulus columns detected")
+
+    # ── fail_rate_combo / is_critical (keyed on the stimulus bin) ────────────
+    if state_cols and "result" in df.columns:
+        is_fail = (df["result"].astype(str).str.upper().str.strip() == "FAIL").astype(float)
+        df["fail_rate_combo"] = is_fail.groupby(df["state_key"]).transform("mean")
+        print("  ✓ fail_rate_combo  (historical FAIL rate per stimulus bin)")
+    else:
+        df["fail_rate_combo"] = 0.0
+        warnings.warn("fail_rate_combo defaulted to 0 — no stimulus or result column found.")
+    df["is_critical"] = (df["fail_rate_combo"] > 0).astype(int)
+    print("  ✓ is_critical  (stimulus bins with any historical FAIL)")
+
+    # ── runtime_cost: share of full-suite runtime ────────────────────────────
+    if "test_runtime" in df.columns and df["test_runtime"].fillna(0).max() > 0:
+        rt = df["test_runtime"].fillna(0).clip(lower=0)
+        df["runtime_cost"] = rt / rt.sum()
+        print("  ✓ runtime_cost  (from test_runtime — share of full-suite wall-clock)")
+    else:
+        df["runtime_cost"] = 1.0 / max(len(df), 1)
+        warnings.warn(
+            "runtime_cost: test_runtime is zero/absent; assuming equal cost per test. "
+            "Populate test_runtime with wall-clock time for real budgeting."
+        )
+        print("  ✓ runtime_cost  (equal-cost assumption — no wall-clock data)")
+
+    df.attrs["column_roles"] = roles
+    df.attrs["state_cols"] = state_cols
 
     n_new = sum(1 for c in [
-        "fail_rate_combo", "is_critical", "runtime_cost", "coverage_set"
+        "fail_rate_combo", "is_critical", "runtime_cost", "coverage_set", "state_key"
     ] if c in df.columns)
     print(f"\n  {n_new} enhanced features added on top of legacy features.")
     return df
@@ -370,8 +499,10 @@ def check_feature_statistics(df: pd.DataFrame) -> None:
 
 
 def _data_quality_check(df: pd.DataFrame) -> None:
+    # Legacy-only columns (fail_rate, runtime_norm) are NaN by design on
+    # datasets without those source columns, so they are not checked here.
     feature_cols = [
-        "coverage_norm", "fail_rate", "runtime_norm", "fail_count_norm",
+        "coverage_norm", "fail_count_norm",
         "fail_rate_combo", "is_critical", "runtime_cost",
     ]
     present = [c for c in feature_cols if c in df.columns]
