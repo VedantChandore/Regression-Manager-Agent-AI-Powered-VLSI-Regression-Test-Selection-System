@@ -70,10 +70,15 @@ from __future__ import annotations
 
 import argparse
 import warnings
-from typing import Dict, FrozenSet, List, Optional, Set, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Set, Tuple
 
 import numpy as np
 import pandas as pd
+
+try:
+    from phase2_3_feature_engineering import detect_column_roles, _state_value
+except ImportError:
+    from src.phase2_3_feature_engineering import detect_column_roles, _state_value
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -94,49 +99,26 @@ DEFAULT_WEIGHTS: Dict[str, float] = {
     "runtime_penalty": -0.05,  # efficiency — mild penalty for slow tests
 }
 
-# Metadata columns to exclude when detecting state columns
-_META_COLS = {
-    "module", "test", "seed", "rtl_version", "git_commit",
-    "fail_count", "fail_percentage", "sim_time", "test_runtime", "coverage",
-    "result", "file_row", "target",
-    # Derived feature columns
-    "coverage_norm", "fail_rate", "runtime_norm", "fail_count_norm",
-    "j_input", "k_input", "rst_disabled", "j_k_toggle",
-    "fail_rate_combo", "is_critical", "runtime_cost", "coverage_set",
-    "priority_score", "priority_score_norm", "priority_score_final",
+# Objective weights for hybrid meta-decision
+# J(S)=a*C+b*F+g*K-d*R-e*T
+DEFAULT_META_WEIGHTS: Dict[str, float] = {
+    "coverage": 0.40,
+    "fail_capture": 0.25,
+    "critical_capture": 0.20,
+    "redundancy": 0.10,
+    "runtime": 0.05,
 }
-
 
 def _detect_state_columns(df: pd.DataFrame) -> List[str]:
     """
-    Auto-detect state columns (circuit inputs/outputs) from DataFrame.
-
-    Returns columns that:
-    - Are not metadata columns
-    - Contain only binary values (0, 1)
-    - Have at least 2 unique values
+    Stimulus-side state columns (inputs + expected + previous state), detected
+    by column name. Used only as a fallback when coverage_set is absent.
+    Observed outputs and the result are never part of the state.
     """
-    state_cols = []
-    for col in df.columns:
-        if col.lower() in {c.lower() for c in _META_COLS}:
-            continue
-
-        try:
-            numeric = pd.to_numeric(df[col], errors="coerce").dropna()
-            if len(numeric) == 0:
-                continue
-            # Check if binary (only 0s and 1s)
-            unique_vals = set(numeric.unique())
-            if unique_vals.issubset({0, 1, 0.0, 1.0}) and len(unique_vals) >= 1:
-                state_cols.append(col)
-        except Exception:
-            continue
-
-    return state_cols
-
-
-# Legacy fallback - will be overridden by auto-detection
-_STATE_CANDIDATE_COLS = ["j", "k", "rst", "q"]
+    if df.attrs.get("state_cols"):
+        return [c for c in df.attrs["state_cols"] if c in df.columns]
+    roles = detect_column_roles(df)
+    return roles["inputs"] + roles["expected"] + roles["prev_state"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -160,22 +142,15 @@ def _build_state_universe(df: pd.DataFrame) -> Set[tuple]:
             universe.update(cs)
         return universe
 
-    # Auto-detect state columns, fallback to legacy candidates
     state_cols = _detect_state_columns(df)
     if not state_cols:
-        state_cols = [c for c in _STATE_CANDIDATE_COLS if c in df.columns]
-
-    if not state_cols or RESULT_COL not in df.columns:
-        warnings.warn("Cannot build state universe — no coverage_set and no state columns found.")
+        warnings.warn("Cannot build state universe — no coverage_set and no stimulus columns found.")
         return set()
 
-    return set(
-        tuple(r)
-        for r in df.groupby(state_cols + [RESULT_COL])
-        .size()
-        .reset_index()[state_cols + [RESULT_COL]]
-        .values
-    )
+    return {
+        tuple(_state_value(v) for v in row)
+        for row in df[state_cols].itertuples(index=False, name=None)
+    }
 
 
 def _get_state_for_row(row: pd.Series, df: pd.DataFrame) -> tuple:
@@ -184,14 +159,8 @@ def _get_state_for_row(row: pd.Series, df: pd.DataFrame) -> tuple:
         items = list(row["coverage_set"])
         return items[0] if items else ()
 
-    # Auto-detect state columns, fallback to legacy
-    state_cols = _detect_state_columns(df)
-    if not state_cols:
-        state_cols = [c for c in _STATE_CANDIDATE_COLS if c in row.index]
-    else:
-        state_cols = [c for c in state_cols if c in row.index]
-
-    return tuple(row[c] for c in state_cols + [RESULT_COL]) if state_cols else ()
+    state_cols = [c for c in _detect_state_columns(df) if c in row.index]
+    return tuple(_state_value(row[c]) for c in state_cols) if state_cols else ()
 
 
 def _estimate_combined_coverage_prob(coverages: List[float]) -> float:
@@ -254,6 +223,12 @@ def compute_priority_score(
         else df.get("runtime_norm", pd.Series(1.0, index=df.index))
     )
 
+    # runtime_cost is a share of full-suite runtime (tiny values); scale it to
+    # 0..1 relative to the most expensive test so the penalty weight matters.
+    rt_max = runtime.max()
+    if pd.notna(rt_max) and rt_max > 0:
+        runtime = runtime / rt_max
+
     # Report which feature set is in use
     using_enhanced = "fail_rate_combo" in df.columns
     if not using_enhanced:
@@ -298,8 +273,13 @@ def greedy_coverage_selection(
     ensure_critical: bool = True,
 ) -> pd.DataFrame:
     """
-    Select the minimum set of tests that covers every functional state in
-    the circuit's state universe (exact greedy set-cover).
+    Select one representative test per stimulus coverage bin.
+
+    Each test exercises exactly one bin (its coverage_set holds one tuple), so
+    set-cover reduces to de-duplication: walk tests by priority score and keep
+    the highest-scored test of every not-yet-covered bin. The result size is
+    therefore ceil(|universe| * target_coverage) — the minimum for this
+    coverage model, but not an NP-hard set-cover solution.
 
     This is the FIXED version of the original greedy_coverage_selection().
     The original used coverage_norm (simulation branch/line %) with the
@@ -327,12 +307,14 @@ def greedy_coverage_selection(
     if "priority_score_final" not in df.columns:
         raise ValueError("Run compute_priority_score() before greedy_coverage_selection().")
 
-    universe     = _build_state_universe(df)
-    target_count = max(1, int(np.ceil(len(universe) * target_coverage)))
-
+    universe = _build_state_universe(df)
     if not universe:
-        warnings.warn("State universe is empty — returning top-1 by score as fallback.")
-        return df.sort_values("priority_score_final", ascending=False).head(1)
+        raise ValueError(
+            "State universe is empty — no stimulus columns were detected, so "
+            "coverage cannot be measured. Pass input_cols=[...] to "
+            "phase_2_3_feature_engineering() for this dataset."
+        )
+    target_count = max(1, int(np.ceil(len(universe) * target_coverage)))
 
     # Sort once by priority score — highest score wins for each state
     df_sorted = df.sort_values("priority_score_final", ascending=False).reset_index(drop=True)
@@ -433,10 +415,9 @@ def budgeted_selection(
     Parameters
     ----------
     df           : feature-engineered DataFrame.
-    time_budget  : budget in the same units as runtime_col.
-                   If using runtime_cost (normalised 0..1), express budget
-                   as a fraction of max_test_time × n_tests, e.g. 0.5.
-                   If using raw seconds, provide budget in seconds.
+    time_budget  : budget in the same units as runtime_col. With the default
+                   runtime_cost (each test's share of full-suite runtime) it
+                   is the fraction of a full regression run, e.g. 0.2 = 20%.
     score_col    : column to optimise.
     runtime_col  : override runtime column. Default: auto-selects runtime_cost
                    if available, else runtime_norm.
@@ -502,6 +483,142 @@ def budgeted_selection(
     return selected
 
 
+def evaluate_candidate_objective(
+    selected: pd.DataFrame,
+    full_df: pd.DataFrame,
+    *,
+    c_min: float = 1.0,
+    weights: Optional[Dict[str, float]] = None,
+    candidate_name: str = "candidate",
+) -> Dict[str, Any]:
+    """
+    Deterministically evaluate one candidate set using hard constraints and
+    objective score:
+
+      J(S)=a*C+b*F+g*K-d*R-e*T
+
+    Where:
+      C: state coverage ratio
+      F: fail-case capture ratio
+      K: critical-combo hit ratio
+      R: redundancy ratio
+      T: runtime ratio
+
+    A candidate is feasible only if C >= c_min.
+    """
+    if len(selected) == 0:
+        return {
+            "candidate": candidate_name,
+            "feasible": False,
+            "reason": "empty-selection",
+            "objective": -1.0,
+            "metrics": {
+                "coverage_ratio": 0.0,
+                "fail_capture_ratio": 0.0,
+                "critical_capture_ratio": 0.0,
+                "redundancy_ratio": 1.0,
+                "runtime_ratio": 1.0,
+                "n_selected": 0,
+            },
+            "summary": {"n_selected": 0, "error": "empty selection"},
+        }
+
+    w = {**DEFAULT_META_WEIGHTS, **(weights or {})}
+    summary = summarize_selection(selected, full_df)
+
+    # C: coverage ratio
+    n_universe_raw = int(summary.get("n_universe", 0))
+    coverage_ratio = (
+        float(summary.get("n_states_covered", 0)) / n_universe_raw
+        if n_universe_raw > 0 else 0.0   # no measurable coverage → never feasible
+    )
+
+    # F: fail-case capture ratio
+    full_rs = full_df[RESULT_COL].astype(str).str.upper().str.strip() if RESULT_COL in full_df.columns else pd.Series([], dtype=str)
+    total_fails = int((full_rs == FAIL_RESULT).sum()) if len(full_rs) else 0
+    sel_fails = int(summary.get("n_fail_cases", 0))
+    fail_capture_ratio = sel_fails / max(total_fails, 1)
+
+    # K: critical combo capture ratio
+    crit_hit = int(summary.get("critical_combos_hit", 0))
+    crit_total = int(summary.get("critical_combos_total", 0))
+    critical_capture_ratio = crit_hit / max(crit_total, 1) if crit_total > 0 else 0.0
+
+    # R: redundancy ratio = 1 - unique_states/selected_count
+    n_selected = max(int(summary.get("n_selected", len(selected))), 1)
+    n_unique_states = int(summary.get("n_states_covered", 0))
+    redundancy_ratio = max(0.0, min(1.0, 1.0 - (n_unique_states / n_selected)))
+
+    # T: runtime ratio relative to full dataset runtime
+    rt_col = "runtime_cost" if "runtime_cost" in full_df.columns else "sim_time"
+    total_runtime_full = float(_to_numeric_safe(full_df.get(rt_col, pd.Series([0.0]))).sum())
+    total_runtime_sel = float(summary.get("total_runtime", 0.0))
+    runtime_ratio = total_runtime_sel / max(total_runtime_full, 1e-9)
+    runtime_ratio = max(0.0, min(1.0, runtime_ratio))
+
+    objective = (
+        w["coverage"] * coverage_ratio
+        + w["fail_capture"] * fail_capture_ratio
+        + w["critical_capture"] * critical_capture_ratio
+        - w["redundancy"] * redundancy_ratio
+        - w["runtime"] * runtime_ratio
+    )
+
+    feasible = coverage_ratio >= c_min
+    return {
+        "candidate": candidate_name,
+        "feasible": feasible,
+        "reason": "ok" if feasible else f"coverage<{c_min:.2f}",
+        "objective": round(float(objective), 6),
+        "metrics": {
+            "coverage_ratio": round(float(coverage_ratio), 6),
+            "fail_capture_ratio": round(float(fail_capture_ratio), 6),
+            "critical_capture_ratio": round(float(critical_capture_ratio), 6),
+            "redundancy_ratio": round(float(redundancy_ratio), 6),
+            "runtime_ratio": round(float(runtime_ratio), 6),
+            "n_selected": int(n_selected),
+        },
+        "summary": summary,
+    }
+
+
+def rank_candidate_sets(
+    candidates: Dict[str, pd.DataFrame],
+    full_df: pd.DataFrame,
+    *,
+    c_min: float = 1.0,
+    weights: Optional[Dict[str, float]] = None,
+) -> Dict[str, Any]:
+    """
+    Evaluate and rank multiple candidate sets deterministically.
+
+    Returns ranking, feasible ranking, and best feasible candidate.
+    """
+    evaluations: List[Dict[str, Any]] = []
+    for name, sel in candidates.items():
+        evaluations.append(
+            evaluate_candidate_objective(
+                sel,
+                full_df,
+                c_min=c_min,
+                weights=weights,
+                candidate_name=name,
+            )
+        )
+
+    ranked = sorted(evaluations, key=lambda x: x["objective"], reverse=True)
+    feasible_ranked = [e for e in ranked if e["feasible"]]
+    best = feasible_ranked[0] if feasible_ranked else None
+
+    return {
+        "ranked": ranked,
+        "feasible_ranked": feasible_ranked,
+        "best": best,
+        "hard_constraint": {"c_min": c_min},
+        "weights": {**DEFAULT_META_WEIGHTS, **(weights or {})},
+    }
+
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Summary & Reporting
 # ──────────────────────────────────────────────────────────────────────────────
@@ -544,12 +661,14 @@ def summarize_selection(
         if state:
             sel_states.add(state)
 
+    sel_states &= universe if universe else set()
     out["n_universe"]         = len(universe)
+    out["universe_empty"]     = len(universe) == 0
     out["n_states_covered"]   = len(sel_states)
-    out["state_coverage_pct"] = round(
-        100 * len(sel_states) / max(len(universe), 1), 2
+    out["state_coverage_pct"] = (
+        round(100 * len(sel_states) / len(universe), 2) if universe else 0.0
     )
-    out["missing_states"] = sorted(universe - sel_states)
+    out["missing_states"] = sorted(universe - sel_states, key=str)
 
     # ── probabilistic combined sim-coverage (legacy metric) ──────────────────
     covs = _to_numeric_safe(
@@ -579,20 +698,13 @@ def summarize_selection(
 
     # ── critical combo coverage ───────────────────────────────────────────────
     ref_df = full_df if full_df is not None else selected
-    if "fail_rate_combo" in ref_df.columns and "fail_rate_combo" in selected.columns:
-        input_cols = [c for c in _STATE_CANDIDATE_COLS[:-1] if c in ref_df.columns]
-        if input_cols and RESULT_COL in ref_df.columns:
-            all_crit = set(
-                tuple(r) for r in
-                ref_df[ref_df["fail_rate_combo"] > 0][input_cols]
-                .drop_duplicates().values
-            )
-            sel_combos = set(
-                tuple(r) for r in
-                selected[input_cols].drop_duplicates().values
-            )
-            out["critical_combos_hit"]   = len(all_crit & sel_combos)
-            out["critical_combos_total"] = len(all_crit)
+    # A "critical combo" is a stimulus bin with any historical FAIL.
+    if ("fail_rate_combo" in ref_df.columns and "state_key" in ref_df.columns
+            and "state_key" in selected.columns and ref_df["state_key"].notna().any()):
+        all_crit = set(ref_df.loc[ref_df["fail_rate_combo"] > 0, "state_key"].dropna())
+        sel_combos = set(selected["state_key"].dropna())
+        out["critical_combos_hit"]   = len(all_crit & sel_combos)
+        out["critical_combos_total"] = len(all_crit)
 
     return out
 
@@ -620,12 +732,18 @@ def print_selection_summary(
     if s.get("critical_combos_hit") is not None:
         print(f"  Critical combos hit  : "
               f"{s['critical_combos_hit']}/{s['critical_combos_total']}")
-    if s.get("missing_states"):
-        print(f"  ⚠  Missing states ({len(s['missing_states'])}):")
-        for ms in s["missing_states"]:
+    if s.get("universe_empty"):
+        print("  ⚠  No coverage universe — stimulus columns not detected; "
+              "coverage was NOT measured.")
+    elif s.get("missing_states"):
+        missing = s["missing_states"]
+        print(f"  ⚠  Missing states ({len(missing)}):")
+        for ms in missing[:20]:
             print(f"       {ms}")
+        if len(missing) > 20:
+            print(f"       ... and {len(missing) - 20} more")
     else:
-        print("  ✓ All functional states covered")
+        print("  ✓ All coverage bins covered")
     print(sep + "\n")
 
 
@@ -674,7 +792,7 @@ def _main_cli() -> None:
 
     print_selection_summary(sel, df, dut_name=args.dut_name)
 
-    display_cols = ["file_row", "j", "k", "rst", "q", "result",
+    display_cols = ["file_row", "state_key", "result",
                     "coverage_norm", "fail_rate_combo", "is_critical",
                     "priority_score_final"]
     available = [c for c in display_cols if c in sel.columns]

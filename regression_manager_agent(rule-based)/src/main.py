@@ -61,8 +61,8 @@ except ImportError:
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _default_data_path() -> Path:
-    """Resolve jk_flipflop.csv relative to main.py location."""
-    return Path(__file__).resolve().parent / "jk_flipflop.csv"
+    """Resolve jk_flipflop.csv relative to project root data folder."""
+    return Path(__file__).resolve().parent.parent.parent / "data" / "jk_flipflop.csv"
 
 
 def _parse_args() -> argparse.Namespace:
@@ -99,7 +99,7 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument(
         "--time-budget",
         type=float, default=0.6,
-        help="Time budget for budgeted mode, in runtime_cost units (default: 0.6)",
+        help="Time budget for budgeted mode, as a fraction of full-suite runtime (default: 0.6)",
     )
     p.add_argument(
         "--output-csv",
@@ -108,8 +108,8 @@ def _parse_args() -> argparse.Namespace:
     )
     p.add_argument(
         "--dut-name",
-        default="jk_flip_flop",
-        help="Device Under Test name for reports (default: jk_flip_flop)",
+        default=None,
+        help="Device Under Test name for reports (default: derived from the CSV filename)",
     )
     return p.parse_args()
 
@@ -120,6 +120,8 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
+    if not args.dut_name:
+        args.dut_name = Path(args.data_path).stem
 
     # ── Phase 1: Load and explore ─────────────────────────────────────────────
     df = load_and_prepare(args.data_path)
@@ -165,7 +167,7 @@ def main() -> None:
 
     # Display selected tests table
     display_cols = [
-        "file_row", "j", "k", "rst", "q", "result",
+        "file_row", "state_key", "result",
         "coverage_norm", "fail_rate_combo", "is_critical",
         "priority_score_final",
     ]

@@ -1,7 +1,7 @@
 """
 agent.py
 ========
-UST Regression Manager Agent — redesigned terminal UI.
+Regression Manager Agent — redesigned terminal UI.
 
 Aesthetic direction: precision instrument
   Dark palette, monochromatic base with amber + teal accents.
@@ -13,8 +13,10 @@ import os
 import sys
 import json
 import time
+import re
+import textwrap
 import warnings
-from typing import Optional
+from typing import Any, Dict, List, Optional
 from io import StringIO
 from contextlib import redirect_stdout, redirect_stderr
 
@@ -23,6 +25,36 @@ from dotenv import load_dotenv
 from tools import TOOL_DEFINITIONS, execute_tool
 
 load_dotenv()
+
+
+# Circuit aliases -> default dataset path (ordered: specific first)
+_CIRCUIT_DATASET_ALIASES = [
+    (["down counter", "downcounter", "reg downcounter", "decrement counter"], "data/reg_downcounter.csv"),
+    (["up counter", "upcounter", "reg counter", "counter"], "data/reg_counter.csv"),
+    (["jk flip-flop", "jk flip flop", "jk_ff", "jk ff", "jk"], "data/jk_flipflop.csv"),
+    (["t flip-flop", "t flip flop", "t_ff", "t ff", "tff"], "data/t_ff_dataset.csv"),
+    (["half adder", "half_adder", "ha"], "data/half_adder_dataset.csv"),
+    (["4-bit subtractor", "4bit subtractor", "subtractor"], "data/4bit_subtractor_data.csv"),
+    (["comparator"], "data/reg_comparator_data.csv"),
+]
+
+
+def _extract_explicit_csv_path(text: str) -> Optional[str]:
+    """Return explicit CSV path if user message already contains one."""
+    m = re.search(r'([\w./()\\-]+\.csv)\b', text, flags=re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _infer_dataset_from_text(text: str) -> Optional[str]:
+    """Infer default dataset path from circuit keywords in free text."""
+    t = text.lower()
+    for aliases, path in _CIRCUIT_DATASET_ALIASES:
+        for alias in aliases:
+            # Whole-word match only: "ha" must not match "what"/"that",
+            # "counter" must not match "encounter".
+            if re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", t):
+                return path
+    return None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -62,7 +94,7 @@ class C:
 # UI primitives
 # ─────────────────────────────────────────────────────────────────────────────
 
-W = 68   # terminal width
+W = 98   # terminal width
 
 def _bar(char='─', width=W, color=C.DARK):
     return C.paint(char * width, color)
@@ -166,19 +198,57 @@ class SuppressOutput:
 
 def print_banner():
     print()
+    # Browser-like top strip
+    print(_top(W, C.DARK))
+    dots = C.paint('●', C.RED) + ' ' + C.paint('●', C.AMBER) + ' ' + C.paint('●', C.GREEN)
+    print(_side(dots, W, C.DARK, pad=2))
+    print(_bot(W, C.DARK))
+
+    # Welcome strip
+    print(_top(W, C.AMBER))
+    welcome = C.paint('*', C.AMBER_B) + C.paint('  Welcome to the ', C.GREY) + C.paint('Regression Manager Agent', C.WHITE, C.BOLD) + C.paint(' terminal interface', C.GREY)
+    print(_side(welcome, W, C.AMBER, pad=2))
+    print(_bot(W, C.AMBER))
+
+    # Hero title block
     print(_top(W, C.TEAL))
     print(blank_line(C.TEAL))
-    title   = C.paint('UST  REGRESSION  MANAGER  AGENT', C.TEAL_B)
-    sub     = C.paint('AI-Powered Test Selection · VLSI Verification', C.DARK)
-    print(_side(title,  W, C.TEAL, pad=W//2 - _visible_len(title)//2 - 1))
-    print(_side(sub,    W, C.TEAL, pad=W//2 - _visible_len(sub)//2   - 1))
+    art = [
+        '██████╗ ███████╗ ██████╗ ██████╗ ███████╗███████╗███████╗██╗ ██████╗ ███╗   ██╗',
+        '██╔══██╗██╔════╝██╔════╝ ██╔══██╗██╔════╝██╔════╝██╔════╝██║██╔═══██╗████╗  ██║',
+        '██████╔╝█████╗  ██║  ███╗██████╔╝█████╗  ███████╗███████╗██║██║   ██║██╔██╗ ██║',
+        '██╔══██╗██╔══╝  ██║   ██║██╔══██╗██╔══╝  ╚════██║╚════██║██║██║   ██║██║╚██╗██║',
+        '██║  ██║███████╗╚██████╔╝██║  ██║███████╗███████║███████║██║╚██████╔╝██║ ╚████║',
+        '╚═╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝',
+        '',
+        '███╗   ███╗ █████╗ ███╗   ██╗ █████╗  ██████╗ ███████╗██████╗',
+        '████╗ ████║██╔══██╗████╗  ██║██╔══██╗██╔════╝ ██╔════╝██╔══██╗',
+        '██╔████╔██║███████║██╔██╗ ██║███████║██║  ███╗█████╗  ██████╔╝',
+        '██║╚██╔╝██║██╔══██║██║╚██╗██║██╔══██║██║   ██║██╔══╝  ██╔══██╗',
+        '██║ ╚═╝ ██║██║  ██║██║ ╚████║██║  ██║╚██████╔╝███████╗██║  ██║',
+        '╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝',
+        '',
+        ' █████╗  ██████╗ ███████╗███╗   ██╗████████╗',
+        '██╔══██╗██╔════╝ ██╔════╝████╗  ██║╚══██╔══╝',
+        '███████║██║  ███╗█████╗  ██╔██╗ ██║   ██║',
+        '██╔══██║██║   ██║██╔══╝  ██║╚██╗██║   ██║',
+        '██║  ██║╚██████╔╝███████╗██║ ╚████║   ██║',
+        '╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝  ╚═══╝   ╚═╝',
+    ]
+    for line in art:
+        line_col = C.paint(line, C.AMBER_B if line else C.DARK)
+        print(_side(line_col, W, C.TEAL, pad=max(1, (W - 2 - _visible_len(line)) // 2)))
+
+    sub = C.paint('AI-Powered Test Selection and VLSI Verification Intelligence', C.GREY)
+    print(blank_line(C.TEAL))
+    print(_side(sub, W, C.TEAL, pad=max(1, (W - 2 - _visible_len(sub)) // 2)))
     print(blank_line(C.TEAL))
     print(_mid(W, C.TEAL))
     print(blank_line(C.TEAL))
 
     circuits = [
-        ('JK Flip-Flop', 'T Flip-Flop', 'D Flip-Flop'),
-        ('Half Adder',   'Full Adder',  'Any combinational / sequential'),
+        ('JK Flip-Flop', 'T Flip-Flop', 'Reg Counter'),
+        ('Half Adder',   'Down Counter', 'Any combinational / sequential'),
     ]
     label = C.paint('CIRCUITS  ', C.AMBER)
     for row in circuits:
@@ -191,9 +261,9 @@ def print_banner():
     print(blank_line(C.TEAL))
 
     cmds = [
-        ('help',  'example queries'),
-        ('reset', 'clear conversation'),
-        ('quit',  'exit'),
+        ('help',  'show example queries'),
+        ('reset', 'clear conversation history'),
+        ('quit',  'exit the agent'),
     ]
     label = C.paint('COMMANDS  ', C.AMBER)
     for cmd, desc in cmds:
@@ -223,6 +293,10 @@ def print_help():
         ('data/jk_flipflop.csv',        'JK Flip-Flop'),
         ('data/t_ff_dataset.csv',        'T Flip-Flop'),
         ('data/half_adder_dataset.csv',  'Half Adder'),
+        ('data/reg_counter.csv',         'Register Counter'),
+        ('data/reg_downcounter.csv',     'Register Down Counter'),
+        ('data/4bit_subtractor_data.csv', '4-bit Subtractor'),
+        ('data/reg_comparator_data.csv', 'Register Comparator'),
     ]:
         line = C.paint(f'  {path}', C.TEAL) + C.paint(f'  ← {name}', C.DARK)
         print(_side(line))
@@ -232,6 +306,8 @@ def print_help():
     print(_mid())
     for q in [
         'Give me optimal tests for JK flip-flop',
+        'Give me optimal tests for counter',
+        'Give me optimal tests for down counter',
         'Run top 15 selection on data/t_ff_dataset.csv',
         'Compare all modes for half adder',
         'Show dataset info for data/jk_flipflop.csv',
@@ -251,13 +327,71 @@ TOOL_LABELS = {
     'run_greedy_coverage_selection': 'Greedy Coverage Selection',
     'run_top_k_selection':           'Top-K Priority Selection',
     'run_budgeted_selection':        'Budgeted Selection',
+    'run_hybrid_meta_selection':     'Hybrid Meta Selection',
     'get_selection_summary':         'Selection Summary',
     'get_dataset_info':              'Dataset Inspector',
+    'generate_pdf_report':           'PDF Report Generation',
     'compare_selection_modes':       'Mode Comparison',
 }
 
+
+def _detect_pdf_report_intent(text: str) -> bool:
+    t = text.lower()
+    has_report = "report" in t
+    has_action = any(k in t for k in ["generate", "create", "make", "export", "final", "build"])
+    wants_pdf = "pdf" in t
+    return (has_report and has_action) or (has_report and wants_pdf)
+
+
+def _build_pdf_report_args(
+    user_message: str,
+    explicit_csv: Optional[str],
+    inferred_csv: Optional[str],
+) -> Dict[str, Any]:
+    t = user_message.lower()
+
+    mode = "current"
+    if "hybrid" in t:
+        mode = "hybrid_meta"
+    elif "top-k" in t or "top k" in t:
+        mode = "top_k"
+    elif "budget" in t:
+        mode = "budgeted"
+    elif "greedy" in t or "optimal" in t:
+        mode = "greedy"
+
+    k = 20
+    m_k = re.search(r"top[- ]?k\s*(\d+)", t)
+    if m_k:
+        k = int(m_k.group(1))
+
+    time_budget = 0.5
+    m_b = re.search(r"(?:time\s*)?budget\s*[:=]?\s*([0-9]*\.?[0-9]+)", t)
+    if m_b:
+        try:
+            time_budget = float(m_b.group(1))
+        except Exception:
+            pass
+
+    output_path = None
+    m_out = re.search(r"([\w./()\\-]+\.pdf)\b", user_message, flags=re.IGNORECASE)
+    if m_out:
+        output_path = m_out.group(1)
+
+    csv_path = explicit_csv or inferred_csv
+    args: Dict[str, Any] = {
+        "csv_path": csv_path,
+        "selection_mode": mode,
+        "k": k,
+        "time_budget": time_budget,
+        "target_coverage": 1.0,
+    }
+    if output_path:
+        args["output_path"] = output_path
+    return args
+
 def print_tool_header(idx, tool_name, args):
-    label = TOOL_LABELS.get(tool_name, tool_name)
+    label = TOOL_LABELS.get(tool_name) or tool_name
     print(_top())
     title = C.paint(f'  TOOL {idx}  ', C.DARK) + C.paint(label.upper(), C.TEAL_B)
     print(_side(title))
@@ -305,7 +439,7 @@ def print_tool_result(result):
 # THE CENTREPIECE — optimal rows display
 # ─────────────────────────────────────────────────────────────────────────────
 
-def print_optimal_rows(rows, dut_name='', coverage=100, total=None):
+def print_optimal_rows(rows, dut_name='', coverage=100, total=None, mode='selection', states_total=None):
     """
     The most important output in the whole agent.
     Displayed as a standalone panel with amber accent — unmistakable.
@@ -359,13 +493,105 @@ def print_optimal_rows(rows, dut_name='', coverage=100, total=None):
     # DUT name if provided
     if dut_name:
         dut_line = f' DUT: {dut_name.upper()}'
-        mode_line = f'  ·  greedy set-cover  ·  12-state universe'
+        total_states_txt = str(states_total) if states_total not in (None, "") else "?"
+        mode_line = f'  ·  {mode}  ·  {total_states_txt}-state universe'
         bottom = dut_line + C.paint(mode_line, C.DARK)
         visible_bottom = len(dut_line) + len(mode_line)
         rpad = max(0, aw - 2 - visible_bottom)
         print(C.paint('║', C.AMBER_B) + ' ' + C.paint(dut_line[1:], C.AMBER) + C.paint(mode_line, C.DARK) + ' '*rpad + C.paint('║', C.AMBER_B))
 
     print(C.paint('╚' + '═'*(aw-2) + '╝', C.AMBER_B))
+    print()
+
+
+def _wrap_bullet_lines(text: str, width: int = 58) -> List[str]:
+    wrapped = textwrap.wrap(text, width=width)
+    if not wrapped:
+        return ["  -"]
+    out = [f"  - {wrapped[0]}"]
+    out.extend([f"    {line}" for line in wrapped[1:]])
+    return out
+
+
+def _derive_selection_reasons(result: dict, mode_label: str) -> List[str]:
+    selected = int(result.get('tests_selected', 0) or 0)
+    total = int(result.get('total_tests_available', 0) or 0)
+    coverage = float(result.get('state_coverage_pct', 0.0) or 0.0)
+    fail_cases = int(result.get('fail_cases', 0) or 0)
+    missing = len(result.get('missing_states', []) or [])
+    objective = result.get('objective', None)
+
+    reasons: List[str] = []
+    if total > 0 and selected > 0:
+        reduction = max(0.0, 100.0 - (selected / max(total, 1)) * 100.0)
+        reasons.append(f"Suite reduction is {reduction:.1f}% ({selected}/{total}) while preserving key verification signal.")
+
+    if coverage >= 99.9 and missing == 0:
+        reasons.append("Functional state coverage is complete, so no behavior class is left untested.")
+    else:
+        reasons.append(f"Coverage is {coverage:.2f}% with {missing} uncovered states, making this a partial but efficient subset.")
+
+    if fail_cases > 0:
+        reasons.append(f"Selection retains {fail_cases} failure-observing test(s), improving fault-detection confidence.")
+
+    if mode_label == 'HYBRID META':
+        winner = result.get('winner', 'unknown')
+        reasons.append(f"Hybrid meta-decision selected '{winner}' after deterministic feasibility and objective ranking.")
+    elif mode_label == 'GREEDY COVERAGE':
+        reasons.append("Greedy set-cover prioritizes minimum-size full-coverage suites, ideal for regression signoff.")
+    elif mode_label == 'TOP-K':
+        reasons.append("Top-K favors highest-priority tests, best when execution count is fixed by schedule.")
+    elif mode_label == 'BUDGETED':
+        reasons.append("Budgeted mode maximizes score-per-runtime under the provided budget constraint.")
+
+    if objective is not None:
+        reasons.append(f"Objective score for this selected set is {objective}. Higher values indicate better multi-factor tradeoff.")
+
+    return reasons[:5]
+
+
+def _derive_recommendations(result: dict, mode_label: str) -> List[str]:
+    recs: List[str] = []
+    coverage = float(result.get('state_coverage_pct', 0.0) or 0.0)
+    fail_cases = int(result.get('fail_cases', 0) or 0)
+    missing = len(result.get('missing_states', []) or [])
+
+    if missing > 0 or coverage < 100.0:
+        recs.append("For signoff, run greedy or hybrid-meta with c_min=1.0 to enforce complete state coverage.")
+    else:
+        recs.append("Use this selected subset as the baseline regression suite for routine CI execution.")
+
+    if fail_cases == 0:
+        recs.append("Increase fail-signal quality by adding datasets/tests that include failing behaviors or injected faults.")
+
+    if mode_label != 'HYBRID META':
+        recs.append("Run hybrid meta-selection to compare deterministic and LLM-proposed candidates under one objective.")
+    else:
+        recs.append("Tune hybrid weights and llm_num_candidates to optimize your coverage-vs-runtime tradeoff.")
+
+    recs.append("Export selected_rows to your regression launcher so this decision is fully reproducible.")
+    return recs[:4]
+
+
+def print_selection_insights(result: dict, mode_label: str):
+    """Explain why selected tests are good and what to do next."""
+    reasons = _derive_selection_reasons(result, mode_label)
+    recs = _derive_recommendations(result, mode_label)
+
+    print(_top())
+    print(_side(C.paint('  SELECTION INSIGHTS', C.TEAL_B)))
+    print(_mid())
+    print(_side(C.paint('  WHY THIS TEST SET IS OPTIMAL', C.AMBER_B)))
+    for reason in reasons:
+        for line in _wrap_bullet_lines(reason):
+            print(_side(C.paint(line, C.GREY)))
+
+    print(_mid())
+    print(_side(C.paint('  RECOMMENDATIONS', C.AMBER_B)))
+    for rec in recs:
+        for line in _wrap_bullet_lines(rec):
+            print(_side(C.paint(line, C.GREY)))
+    print(_bot())
     print()
 
 
@@ -387,12 +613,14 @@ def print_results_panel(result: dict):
     # Header
     dut = result.get('dut_name', 'DUT').upper()
     mode_map = {
-        'greedy': 'GREEDY COVERAGE',
-        'top_k':  'TOP-K',
-        'budget': 'BUDGETED',
+        'greedy_coverage': 'GREEDY COVERAGE',
+        'top_k': 'TOP-K',
+        'budgeted': 'BUDGETED',
+        'hybrid_meta': 'HYBRID META',
     }
-    mode_key = 'greedy' if 'state_coverage_pct' in result else 'top_k'
-    header = C.paint(f'  {dut}', C.TEAL_B) + C.paint(f'  ·  {mode_map.get(mode_key, "SELECTION")}', C.DARK)
+    mode_key = str(result.get('mode', 'greedy_coverage'))
+    mode_label = mode_map.get(mode_key, 'SELECTION')
+    header = C.paint(f'  {dut}', C.TEAL_B) + C.paint(f'  ·  {mode_label}', C.DARK)
     print(_side(header))
     print(_mid())
 
@@ -405,7 +633,9 @@ def print_results_panel(result: dict):
     if 'fail_cases'            in result: metrics.append(('FAIL cases',       C.paint(str(result['fail_cases']), C.RED)))
     if 'reset_cases'           in result: metrics.append(('RESET cases',      C.paint(str(result.get('reset_cases', 0)), C.TEAL)))
     if 'mean_sim_coverage_pct' in result: metrics.append(('Sim coverage',     C.paint(f"{result['mean_sim_coverage_pct']}%", C.GREY)))
-    if 'total_runtime'         in result: metrics.append(('Runtime cost',     C.paint(str(result['total_runtime']), C.GREY)))
+    if 'total_runtime_cost'    in result: metrics.append(('Runtime cost',     C.paint(str(result['total_runtime_cost']), C.GREY)))
+    elif 'total_runtime'       in result: metrics.append(('Runtime cost',     C.paint(str(result['total_runtime']), C.GREY)))
+    if 'objective'             in result: metrics.append(('Objective',        C.paint(str(result['objective']), C.TEAL_B)))
 
     # Two-column layout
     pairs = [(metrics[i], metrics[i+1] if i+1 < len(metrics) else None) for i in range(0, len(metrics), 2)]
@@ -437,7 +667,11 @@ def print_results_panel(result: dict):
             dut_name=result.get('dut_name', ''),
             coverage=result.get('state_coverage_pct', '?'),
             total=result.get('total_tests_available'),
+            mode=mode_label.lower(),
+            states_total=result.get('states_total'),
         )
+
+    print_selection_insights(result, mode_label)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -555,6 +789,9 @@ class RegressionManagerAgent:
             }
         )
 
+        self._force_csv_path_for_turn: Optional[str] = None
+        self._user_explicit_csv_for_turn: bool = False
+
         self.system_prompt = """You are the UST Regression Manager Agent, an AI assistant specialized in VLSI verification, regression optimization, and coverage-driven test selection.
 
 Your job is to help verification engineers make deterministic, auditable, and coverage-aware decisions for digital circuit regression.
@@ -575,14 +812,30 @@ AVAILABLE DATASETS (use these when the user mentions a circuit by name):
 * JK Flip-Flop, JK FF, JK: "data/jk_flipflop.csv"
 * Half Adder, HA: "data/half_adder_dataset.csv"
 * T Flip-Flop, T FF, TFF: "data/t_ff_dataset.csv"
+* Counter, Reg Counter, Up Counter: "data/reg_counter.csv"
+* Down Counter, Downcounter, Reg Down Counter: "data/reg_downcounter.csv"
+* 4-bit Subtractor, Subtractor: "data/4bit_subtractor_data.csv"
+* Comparator, Reg Comparator: "data/reg_comparator_data.csv"
 
 AVAILABLE TOOLS:
 * run_greedy_coverage_selection: preferred for optimal coverage and signoff-oriented minimal sets
 * run_top_k_selection: fixed-size priority-based selection
 * run_budgeted_selection: selection constrained by runtime budget
+* run_hybrid_meta_selection: robust hybrid architecture (engine candidates + optional LLM candidates + deterministic verifier + meta decision)
 * get_selection_summary: summarize the most recent selection
 * get_dataset_info: inspect dataset structure, statistics, and available columns
 * compare_selection_modes: compare multiple selection strategies
+
+V2 ENGINE TOOLS (regression history database: commits x (test, seed) runs x functional coverage):
+* regression_overview: project/regression status, recent commits, what is failing now
+* plan_regression_run: change-aware, risk-based selective regression for a commit or for a NEW change
+  (touched_blocks from: jk_ff, t_ff, counter, comparator, subtractor) under a runtime budget
+* triage_failures: bucket a commit's failures (NEW / RECURRING / known / infra) with suspect commits
+* find_coverage_holes: covergroup bins never hit
+* evaluate_selection: replay history to measure bug detection / escapes vs baselines
+Use the v2 tools whenever the user talks about commits, changes, nightly/CI regressions, triage,
+failures over time, or "what should I run". Use the CSV tools for questions about the legacy datasets.
+Report the launch order, budget used, risk captured and the model's reasons; never invent numbers.
 
 CORE OPERATING PRINCIPLES:
 1. If the user asks for "optimal coverage", "maximum coverage", "minimum redundant set", "critical path coverage", or similar, use ONLY run_greedy_coverage_selection unless the user explicitly requests another mode.
@@ -605,6 +858,7 @@ CORE OPERATING PRINCIPLES:
 18. For sequential circuits, pay attention to current state, next state, and reset/enable behavior.
 19. For combinational circuits, focus on input-space coverage, boundary conditions, and fault-revealing combinations.
 20. Keep responses concise, technical, and directly actionable.
+21. For hybrid requests, call run_hybrid_meta_selection and provide llm_candidate_sets when you can infer candidate row sets from prior context/tool outputs.
 
 ADVANCED REASONING POLICY:
 * Treat test selection as a coverage optimization problem, not just a ranking problem.
@@ -663,12 +917,33 @@ RESPONSE RULES:
 
     def _process_tool_calls(self, tool_calls):
         results = []
+        tools_requiring_csv = {
+            "run_greedy_coverage_selection",
+            "run_top_k_selection",
+            "run_budgeted_selection",
+            "run_hybrid_meta_selection",
+            "get_dataset_info",
+            "generate_pdf_report",
+            "compare_selection_modes",
+        }
+
         for i, tc in enumerate(tool_calls, 1):
             name = tc.function.name
             try:
                 args = json.loads(tc.function.arguments)
             except json.JSONDecodeError:
                 args = {}
+
+            # Enforce dataset routing when user asked by circuit name without explicit csv.
+            if (
+                self._force_csv_path_for_turn
+                and not self._user_explicit_csv_for_turn
+                and name in tools_requiring_csv
+            ):
+                current = str(args.get("csv_path", "")).strip().lower()
+                forced = self._force_csv_path_for_turn.lower()
+                if not current or current != forced:
+                    args["csv_path"] = self._force_csv_path_for_turn
 
             print_tool_header(i, name, args)
 
@@ -690,7 +965,47 @@ RESPONSE RULES:
         return results
 
     def chat(self, user_message, use_tools=True, max_tool_rounds=5):
-        self.conversation_history.append({"role": "user", "content": user_message})
+        explicit_csv = _extract_explicit_csv_path(user_message)
+        inferred_csv = None if explicit_csv else _infer_dataset_from_text(user_message)
+
+        # One-command shortcut: generate PDF report directly without an LLM round trip.
+        if _detect_pdf_report_intent(user_message):
+            args = _build_pdf_report_args(user_message, explicit_csv, inferred_csv)
+            if not args.get("csv_path"):
+                return (
+                    "Could not infer dataset for PDF report generation. "
+                    "Please mention the circuit name (for example: t_ff, jk, counter) "
+                    "or provide csv_path explicitly."
+                )
+
+            print_tool_header(1, "generate_pdf_report", args)
+            with SuppressOutput(suppress=not self.verbose):
+                result = execute_tool("generate_pdf_report", args)
+            print_tool_result(result)
+
+            if result.get("success"):
+                mode = args.get("selection_mode", "current")
+                return (
+                    f"PDF report generated successfully for {result.get('dut_name', 'dut')} using {mode} mode.\n"
+                    f"Path: {result.get('pdf_path')}\n"
+                    f"Selected tests: {result.get('tests_selected', '?')}\n"
+                    f"State coverage: {result.get('state_coverage_pct', '?')}%"
+                )
+
+            return f"PDF report generation failed: {result.get('error', 'unknown error')}"
+
+        self._user_explicit_csv_for_turn = bool(explicit_csv)
+        self._force_csv_path_for_turn = inferred_csv
+
+        routed_message = user_message
+        if inferred_csv:
+            routed_message = (
+                user_message
+                + f"\n\nDataset routing note: if you use a CSV dataset tool, use csv_path=\"{inferred_csv}\" unless user "
+                "overrides it. Commit/regression-planning questions go to the v2 regression tools instead."
+            )
+
+        self.conversation_history.append({"role": "user", "content": routed_message})
         tools = TOOL_DEFINITIONS if use_tools else None
         final_content = None
         last_tool_results = None
@@ -705,7 +1020,7 @@ RESPONSE RULES:
 
             if finish == "tool_calls" and msg.tool_calls:
                 spinner.stop()
-                self.conversation_history.append({
+                assistant_msg: Dict[str, Any] = {
                     "role": "assistant",
                     "content": msg.content or "",
                     "tool_calls": [
@@ -713,11 +1028,12 @@ RESPONSE RULES:
                          "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
                         for tc in msg.tool_calls
                     ]
-                })
+                }
+                self.conversation_history.append(assistant_msg)
                 tool_results = self._process_tool_calls(msg.tool_calls)
                 self.conversation_history.extend(tool_results)
                 last_tool_results = tool_results
-                spinner = Spinner('Analysing')
+                spinner = Spinner('Analyzing')
                 spinner.start()
             else:
                 spinner.stop()
@@ -733,6 +1049,8 @@ RESPONSE RULES:
                 final_content = "(No response — tool executed successfully)"
 
         self.conversation_history.append({"role": "assistant", "content": final_content})
+        self._force_csv_path_for_turn = None
+        self._user_explicit_csv_for_turn = False
         return final_content
 
     def run_interactive(self):
@@ -747,7 +1065,7 @@ RESPONSE RULES:
                 ).strip()
             except (EOFError, KeyboardInterrupt):
                 print()
-                print(C.paint('  goodbye', C.DARK))
+                print(C.paint('  Goodbye.', C.DARK))
                 print()
                 break
 
@@ -756,7 +1074,7 @@ RESPONSE RULES:
 
             if user_input.lower() in ('quit', 'exit', 'q'):
                 print()
-                print(C.paint('  goodbye', C.DARK))
+                print(C.paint('  Goodbye.', C.DARK))
                 print()
                 break
 

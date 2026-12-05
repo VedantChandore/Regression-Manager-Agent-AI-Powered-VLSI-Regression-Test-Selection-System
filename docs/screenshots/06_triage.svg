@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1077" height="302" viewBox="0 0 1077 302" font-family="Menlo, Monaco, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<rect width="1077" height="302" rx="10" fill="#161821"/>
+<rect width="1077" height="30" rx="10" fill="#22252f"/>
+<rect y="20" width="1077" height="10" fill="#22252f"/>
+<circle cx="20" cy="15" r="6" fill="#ff5f57"/><circle cx="40" cy="15" r="6" fill="#febc2e"/><circle cx="60" cy="15" r="6" fill="#28c840"/>
+<text x="538.5" y="19" fill="#8a90a6" font-size="12" text-anchor="middle">regression_manager triage --commit 146</text>
+<text x="18.0" y="45.0" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╭─</text>
+<text x="34.8" y="45.0" fill="#7aa2cc" textLength="168.0" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 5 · FAILURE TRIAGE </text>
+<text x="202.8" y="45.0" fill="#4e5464" textLength="739.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">────────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="942.0" y="45.0" fill="#888e9e" textLength="109.2" lengthAdjust="spacingAndGlyphs" font-style="italic" xml:space="preserve"> commit #146 </text>
+<text x="1051.2" y="45.0" fill="#4e5464" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╮</text>
+<text x="18.0" y="63.5" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="63.5" fill="#dee1e8" textLength="16.8" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">▸ </text>
+<text x="51.6" y="63.5" fill="#dfe2ea" textLength="58.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">Commit </text>
+<text x="110.4" y="63.5" fill="#dee1e8" textLength="33.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">#146</text>
+<text x="144.0" y="63.5" fill="#dfe2ea" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">: </text>
+<text x="160.8" y="63.5" fill="#dee1e8" textLength="8.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">5</text>
+<text x="169.2" y="63.5" fill="#dfe2ea" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> failing runs come from </text>
+<text x="370.8" y="63.5" fill="#dee1e8" textLength="8.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">1</text>
+<text x="379.2" y="63.5" fill="#dfe2ea" textLength="663.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> distinct problem.                                                             </text>
+<text x="1042.8" y="63.5" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="82.0" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="82.0" fill="#888e9e" textLength="856.8" lengthAdjust="spacingAndGlyphs" font-style="italic" xml:space="preserve">Failing runs grouped by error message, labelled new / recurring / known / infra, with likely culprits.</text>
+<text x="1042.8" y="82.0" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="100.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="1042.8" y="100.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<rect x="127.2" y="104.9" width="92.4" height="18.5" fill="#ce9464"/>
+<text x="18.0" y="118.9" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="118.9" fill="#dee1e8" textLength="92.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">Problem 1  </text>
+<text x="127.2" y="118.9" fill="#10121a" textLength="92.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> RECURRING </text>
+<text x="219.6" y="118.9" fill="#888e9e" textLength="361.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  seen before, had gone away — a regression</text>
+<text x="1042.8" y="118.9" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="137.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="137.4" fill="#888e9e" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">error           </text>
+<text x="169.2" y="137.4" fill="#dee1e8" textLength="596.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">UVM_ERROR &lt;N&gt;: [SCB_JK_FF] q mismatch: expected 0 got 1 (j=1 k=1 rst=0)</text>
+<text x="1042.8" y="137.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="155.9" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="155.9" fill="#888e9e" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">failing runs    </text>
+<text x="169.2" y="155.9" fill="#dee1e8" textLength="8.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">5</text>
+<text x="177.6" y="155.9" fill="#888e9e" textLength="201.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> in jk_rand, soc_ff_rand</text>
+<text x="1042.8" y="155.9" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="174.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="174.4" fill="#888e9e" textLength="134.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">suspect commit  </text>
+<text x="169.2" y="174.4" fill="#dee1e8" textLength="42.0" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">#146 </text>
+<text x="211.2" y="174.4" fill="#888e9e" textLength="75.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">1b323991 </text>
+<text x="286.8" y="174.4" fill="#dee1e8" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">farid</text>
+<text x="328.8" y="174.4" fill="#888e9e" textLength="285.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  jk_ff: fix failing nightly tests</text>
+<text x="1042.8" y="174.4" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="192.8" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="1042.8" y="192.8" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="211.3" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="211.3" fill="#888e9e" textLength="772.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">suspect commit = changed the same block after these tests last passed (start debugging here)</text>
+<text x="1042.8" y="211.3" fill="#4e5464" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="229.8" fill="#4e5464" textLength="1041.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
+<text x="34.8" y="266.8" fill="#dee1e8" textLength="50.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">Next: </text>
+<text x="85.2" y="266.8" fill="#888e9e" textLength="688.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">debug NEW problems first, starting at the suspect commit; rerun infra errors; then</text>
+<text x="774.0" y="266.8" fill="#525766" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="816.0" y="266.8" fill="#7aa2cc" textLength="42.0" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">holes</text>
+</svg>
