@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1077" height="542" viewBox="0 0 1077 542" font-family="Menlo, Monaco, Consolas, 'DejaVu Sans Mono', monospace" font-size="14">
+<rect width="1077" height="542" rx="10" fill="#161821"/>
+<rect width="1077" height="30" rx="10" fill="#22252f"/>
+<rect y="20" width="1077" height="10" fill="#22252f"/>
+<circle cx="20" cy="15" r="6" fill="#ff5f57"/><circle cx="40" cy="15" r="6" fill="#febc2e"/><circle cx="60" cy="15" r="6" fill="#28c840"/>
+<text x="538.5" y="19" fill="#8a90a6" font-size="12" text-anchor="middle">regression_manager dashboard --touched counter comparator</text>
+<defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#00d7ff"/><stop offset="0.5" stop-color="#aa78ff"/><stop offset="1" stop-color="#ffaa5a"/></linearGradient></defs>
+<text x="538.5" y="129.8" text-anchor="middle" font-size="79.8" font-weight="900" letter-spacing="9.6" fill="url(#g)">REGRESSION</text>
+<text x="538.5" y="234.0" text-anchor="middle" font-size="79.8" font-weight="900" letter-spacing="9.6" fill="url(#g)">MANAGER</text>
+<text x="110.4" y="285.2" fill="#828caa" textLength="848.4" lengthAdjust="spacingAndGlyphs" font-style="italic" xml:space="preserve">change-aware  ·  risk-driven  ·  coverage-closed   regression manager for digital design verification</text>
+<text x="320.4" y="303.7" fill="#828caa" textLength="25.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">db </text>
+<text x="345.6" y="303.7" fill="#ebeef5" textLength="109.2" lengthAdjust="spacingAndGlyphs" xml:space="preserve">regression.db</text>
+<text x="454.8" y="303.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  ·  </text>
+<text x="496.8" y="303.7" fill="#ebeef5" textLength="260.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">budget 20% of a full regression</text>
+<rect x="118.8" y="326.7" width="25.2" height="18.5" fill="#00d7ff"/>
+<rect x="253.2" y="326.7" width="25.2" height="18.5" fill="#62a0ff"/>
+<rect x="379.2" y="326.7" width="25.2" height="18.5" fill="#aa78ff"/>
+<rect x="488.4" y="326.7" width="25.2" height="18.5" fill="#ff5fd7"/>
+<rect x="614.4" y="326.7" width="25.2" height="18.5" fill="#ffaa5a"/>
+<rect x="740.4" y="326.7" width="25.2" height="18.5" fill="#f1e678"/>
+<rect x="883.2" y="326.7" width="25.2" height="18.5" fill="#50fa7b"/>
+<text x="118.8" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 1 </text>
+<text x="144.0" y="340.7" fill="#00d7ff" textLength="67.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> history</text>
+<text x="211.2" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="253.2" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 2 </text>
+<text x="278.4" y="340.7" fill="#62a0ff" textLength="58.8" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> health</text>
+<text x="337.2" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="379.2" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 3 </text>
+<text x="404.4" y="340.7" fill="#aa78ff" textLength="42.0" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> plan</text>
+<text x="446.4" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="488.4" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 4 </text>
+<text x="513.6" y="340.7" fill="#ff5fd7" textLength="58.8" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> launch</text>
+<text x="572.4" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="614.4" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 5 </text>
+<text x="639.6" y="340.7" fill="#ffaa5a" textLength="58.8" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> triage</text>
+<text x="698.4" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="740.4" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 6 </text>
+<text x="765.6" y="340.7" fill="#f1e678" textLength="75.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> coverage</text>
+<text x="841.2" y="340.7" fill="#4b5269" textLength="42.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">  →  </text>
+<text x="883.2" y="340.7" fill="#10121a" textLength="25.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> 7 </text>
+<text x="908.4" y="340.7" fill="#50fa7b" textLength="50.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> trust</text>
+<text x="236.4" y="359.2" fill="#828caa" textLength="604.8" lengthAdjust="spacingAndGlyphs" font-style="italic" xml:space="preserve">results of every run feed the history, so each plan learns from the last</text>
+<text x="18.0" y="396.1" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╭─</text>
+<text x="34.8" y="396.1" fill="#ebeef5" textLength="109.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve"> AT A GLANCE </text>
+<text x="144.0" y="396.1" fill="#58607c" textLength="722.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">──────────────────────────────────────────────────────────────────────────────────────</text>
+<text x="866.4" y="396.1" fill="#828caa" textLength="184.8" lengthAdjust="spacingAndGlyphs" font-style="italic" xml:space="preserve"> details follow below </text>
+<text x="1051.2" y="396.1" fill="#58607c" textLength="8.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╮</text>
+<text x="18.0" y="414.6" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="414.6" fill="#62a0ff" textLength="117.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">2  health     </text>
+<text x="152.4" y="414.6" fill="#50fa7b" textLength="58.8" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">passing</text>
+<text x="354.0" y="414.6" fill="#828caa" textLength="462.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">latest commit #149; 63 of 150 commits have had failures</text>
+<text x="1042.8" y="414.6" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="433.1" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="433.1" fill="#aa78ff" textLength="117.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">3  plan       </text>
+<text x="152.4" y="433.1" fill="#ebeef5" textLength="151.2" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">18 jobs · 16.8 min</text>
+<text x="354.0" y="433.1" fill="#828caa" textLength="453.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">20% of a full run, 100% coverage, ~11 expected to fail</text>
+<text x="1042.8" y="433.1" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="451.6" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="451.6" fill="#ffaa5a" textLength="117.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">5  triage     </text>
+<text x="152.4" y="451.6" fill="#ff555f" textLength="75.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">1 problem</text>
+<text x="354.0" y="451.6" fill="#828caa" textLength="243.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">commit #147: known in jk_rand</text>
+<text x="1042.8" y="451.6" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="470.0" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="470.0" fill="#f1e678" textLength="117.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">6  coverage   </text>
+<text x="152.4" y="470.0" fill="#50fa7b" textLength="50.4" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">closed</text>
+<text x="354.0" y="470.0" fill="#828caa" textLength="302.4" lengthAdjust="spacingAndGlyphs" xml:space="preserve">213/213 bins hit by the planned jobs</text>
+<text x="1042.8" y="470.0" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="488.5" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve">│ </text>
+<text x="34.8" y="488.5" fill="#50fa7b" textLength="285.6" lengthAdjust="spacingAndGlyphs" font-weight="bold" xml:space="preserve">7  trust      100% new bugs caught</text>
+<text x="354.0" y="488.5" fill="#828caa" textLength="294.0" lengthAdjust="spacingAndGlyphs" xml:space="preserve">replay of 130 commits at 20% budget</text>
+<text x="1042.8" y="488.5" fill="#58607c" textLength="16.8" lengthAdjust="spacingAndGlyphs" xml:space="preserve"> │</text>
+<text x="18.0" y="507.0" fill="#58607c" textLength="1041.6" lengthAdjust="spacingAndGlyphs" xml:space="preserve">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
+</svg>
