@@ -29,7 +29,7 @@ from .risk import RiskModel, build_features
 from .select import select
 from .store import RegressionDB
 
-STRATEGIES = ("regman", "coverage_only", "history_only", "random", "full")
+STRATEGIES = ("regression_manager", "coverage_only", "history_only", "random", "full")
 
 
 def _fill(order: List[str], t: Dict[str, float], B: float) -> List[str]:
@@ -57,7 +57,8 @@ def _apfd(order: List[str], fails: Dict[str, str], n_total: int) -> Optional[flo
 
 def evaluate(db: RegressionDB, budget: float = 0.2, warmup: int = 20, retrain_every: int = 5,
              model: str = "logreg", risk_weight: float = 0.6, strategies=STRATEGIES,
-             feats: Optional[pd.DataFrame] = None) -> dict:
+             feats: Optional[pd.DataFrame] = None, progress=None) -> dict:
+    """`progress`: optional wrapper over the commit sequence (e.g. regression_manager.ui.progress)."""
     feats = build_features(db) if feats is None else feats
     truth = db.runs(truth=True)
     truth["bins"] = truth["id"].map(db.run_bins(truth["id"]))
@@ -66,9 +67,8 @@ def evaluate(db: RegressionDB, budget: float = 0.2, warmup: int = 20, retrain_ev
 
     rm: Optional[RiskModel] = None
     rows = []
-    for idx in sorted(feats.commit_idx.unique()):
-        if idx < warmup:
-            continue
+    todo = [i for i in sorted(feats.commit_idx.unique()) if i >= warmup]
+    for idx in (progress(todo) if progress else todo):
         if rm is None or (idx - warmup) % retrain_every == 0:
             rm = RiskModel(model).fit(feats[feats.commit_idx < idx])
         cur = feats[feats.commit_idx == idx].copy()
@@ -84,7 +84,7 @@ def evaluate(db: RegressionDB, budget: float = 0.2, warmup: int = 20, retrain_ev
 
         orders: Dict[str, List[List[str]]] = {}
         for s in strategies:
-            if s == "regman":
+            if s == "regression_manager":
                 must = list(cur.loc[cur.failed_prev == 1, "key"])
                 orders[s] = [select(cur, budget, touched, risk_weight=risk_weight, must_run=must).keys]
             elif s == "coverage_only":

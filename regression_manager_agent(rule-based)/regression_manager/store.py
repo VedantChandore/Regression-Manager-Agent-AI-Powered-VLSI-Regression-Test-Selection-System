@@ -3,7 +3,7 @@ Regression results database (SQLite).
 
 One file holds everything a regression manager needs: commit metadata, the test list,
 every run's status/signature/runtime, and per-run functional coverage. Ground-truth bug
-labels (`bug_truth`, `runs.root_cause`) live here too but only `regman.evaluate` reads them.
+labels (`bug_truth`, `runs.root_cause`) live here too but only `regression_manager.evaluate` reads them.
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ class RegressionDB:
     def last_commit_idx(self) -> int:
         r = self.con.execute("SELECT MAX(idx) FROM commits").fetchone()[0]
         if r is None:
-            raise ValueError(f"{self.path} has no commits; run `python -m regman generate` first")
+            raise ValueError(f"{self.path} has no commits; run `python -m regression_manager generate` first")
         return int(r)
 
     def close(self) -> None:

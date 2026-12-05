@@ -827,12 +827,12 @@ AVAILABLE TOOLS:
 * compare_selection_modes: compare multiple selection strategies
 
 V2 ENGINE TOOLS (regression history database: commits x (test, seed) runs x functional coverage):
-* regman_history_overview: project/regression status, recent commits, what is failing now
-* regman_plan_regression: change-aware, risk-based selective regression for a commit or for a NEW change
+* regression_overview: project/regression status, recent commits, what is failing now
+* plan_regression_run: change-aware, risk-based selective regression for a commit or for a NEW change
   (touched_blocks from: jk_ff, t_ff, counter, comparator, subtractor) under a runtime budget
-* regman_triage: bucket a commit's failures (NEW / RECURRING / known / infra) with suspect commits
-* regman_coverage_holes: covergroup bins never hit
-* regman_evaluate: replay history to measure bug detection / escapes vs baselines
+* triage_failures: bucket a commit's failures (NEW / RECURRING / known / infra) with suspect commits
+* find_coverage_holes: covergroup bins never hit
+* evaluate_selection: replay history to measure bug detection / escapes vs baselines
 Use the v2 tools whenever the user talks about commits, changes, nightly/CI regressions, triage,
 failures over time, or "what should I run". Use the CSV tools for questions about the legacy datasets.
 Report the launch order, budget used, risk captured and the model's reasons; never invent numbers.
@@ -1002,7 +1002,7 @@ RESPONSE RULES:
             routed_message = (
                 user_message
                 + f"\n\nDataset routing note: if you use a CSV dataset tool, use csv_path=\"{inferred_csv}\" unless user "
-                "overrides it. Commit/regression-planning questions go to the regman_* tools instead."
+                "overrides it. Commit/regression-planning questions go to the v2 regression tools instead."
             )
 
         self.conversation_history.append({"role": "user", "content": routed_message})

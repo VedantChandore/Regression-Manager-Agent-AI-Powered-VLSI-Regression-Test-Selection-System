@@ -33,7 +33,7 @@ MODULE_WEIGHTS = {"counter": 3, "jk_ff": 2, "t_ff": 2, "comparator": 1.5, "subtr
 
 def generate(db_path: str | Path, n_commits: int = 120, seed: int = 7,
              p_introduce: float = 0.2, p_fix: float = 0.5, p_react: float = 0.45,
-             overwrite: bool = True) -> Dict:
+             overwrite: bool = True, progress=None) -> Dict:
     """p_introduce: chance an RTL edit to a block injects one of its bugs.
     p_fix: chance an unrelated edit to a block also fixes a live bug there.
     p_react: chance per commit that a developer pushes a targeted fix for a live bug
@@ -48,14 +48,14 @@ def generate(db_path: str | Path, n_commits: int = 120, seed: int = 7,
         db.add_test(t.name, t.modules, t.kind, t.cycles, t.seeds, t.description)
     for d in DUTS.values():
         db.add_bins(d.covergroup.all_bins())   # full coverage universe, including holes
-    db.set_meta(source="regman.generate", n_commits=n_commits, seed=seed,
+    db.set_meta(source="regression_manager.generate", n_commits=n_commits, seed=seed,
                 p_introduce=p_introduce, p_fix=p_fix, p_react=p_react)
 
     mods, weights = list(MODULE_WEIGHTS), list(MODULE_WEIGHTS.values())
     active: set = set()
     stats = {"introduced": 0, "fixed": 0, "runs": 0, "fail_runs": 0, "error_runs": 0}
 
-    for idx in range(n_commits):
+    for idx in (progress(range(n_commits)) if progress else range(n_commits)):
         touched: List[str] = []
         target = None
         if idx > 0 and active and rng.random() < p_react:

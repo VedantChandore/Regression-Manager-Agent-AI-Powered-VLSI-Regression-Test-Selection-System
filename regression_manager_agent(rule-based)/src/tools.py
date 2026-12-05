@@ -1672,14 +1672,14 @@ TOOL_FUNCTIONS = {
     "compare_selection_modes": compare_selection_modes,
 }
 
-# v2 engine (regman/): history-based, change-aware planning, triage and evaluation.
+# v2 engine (regression_manager/): history-based, change-aware planning, triage and evaluation.
 try:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from regman.agent_tools import REGMAN_TOOL_DEFINITIONS, REGMAN_TOOL_FUNCTIONS
-    TOOL_DEFINITIONS.extend(REGMAN_TOOL_DEFINITIONS)
-    TOOL_FUNCTIONS.update(REGMAN_TOOL_FUNCTIONS)
+    from regression_manager.agent_tools import V2_TOOL_DEFINITIONS, V2_TOOL_FUNCTIONS
+    TOOL_DEFINITIONS.extend(V2_TOOL_DEFINITIONS)
+    TOOL_FUNCTIONS.update(V2_TOOL_FUNCTIONS)
 except ImportError as _e:  # pragma: no cover - keep v1 usable if v2 deps are missing
-    warnings.warn(f"regman tools unavailable: {_e}")
+    warnings.warn(f"regression_manager tools unavailable: {_e}")
 
 
 def execute_tool(tool_name: str, arguments: dict) -> dict:

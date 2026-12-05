@@ -1,5 +1,5 @@
 """
-Tests for the v2 engine (regman/). Run from the agent folder:
+Tests for the v2 engine (regression_manager/). Run from the agent folder:
 
     ../.venv/bin/python -m pytest tests -q
 """
@@ -16,20 +16,20 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from regman.coverage import Coverpoint, Covergroup, Cross, Transition, values  # noqa: E402
-from regman.duts import ALL_BUGS, DUTS  # noqa: E402
-from regman.engine import coverage_holes, normalise_signature, plan_regression, triage  # noqa: E402
-from regman.evaluate import evaluate  # noqa: E402
-from regman.generate import generate  # noqa: E402
-from regman.risk import FEATURES, RiskModel, build_features  # noqa: E402
-from regman.select import select  # noqa: E402
-from regman.store import RegressionDB  # noqa: E402
-from regman.testbench import TESTS, simulate  # noqa: E402
+from regression_manager.coverage import Coverpoint, Covergroup, Cross, Transition, values  # noqa: E402
+from regression_manager.duts import ALL_BUGS, DUTS  # noqa: E402
+from regression_manager.engine import coverage_holes, normalise_signature, plan_regression, triage  # noqa: E402
+from regression_manager.evaluate import evaluate  # noqa: E402
+from regression_manager.generate import generate  # noqa: E402
+from regression_manager.risk import FEATURES, RiskModel, build_features  # noqa: E402
+from regression_manager.select import select  # noqa: E402
+from regression_manager.store import RegressionDB  # noqa: E402
+from regression_manager.testbench import TESTS, simulate  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
-    path = tmp_path_factory.mktemp("regman") / "r.db"
+    path = tmp_path_factory.mktemp("regression_manager") / "r.db"
     generate(path, n_commits=45, seed=3)
     d = RegressionDB(path)
     yield d
@@ -196,11 +196,11 @@ def test_plan_for_new_change_prioritises_changed_block(db):
 # ── evaluation, triage, holes ───────────────────────────────────────────────
 
 def test_walk_forward_evaluation(db, feats):
-    r = evaluate(db, budget=0.2, warmup=15, feats=feats, strategies=("regman", "random", "full"))
+    r = evaluate(db, budget=0.2, warmup=15, feats=feats, strategies=("regression_manager", "random", "full"))
     s = r["summary"]
     assert s.loc["full", "fail_recall"] == pytest.approx(1.0)
-    assert s.loc["regman", "runtime_pct"] <= 25
-    assert s.loc["regman", "bug_recall"] >= s.loc["random", "bug_recall"]
+    assert s.loc["regression_manager", "runtime_pct"] <= 25
+    assert s.loc["regression_manager", "bug_recall"] >= s.loc["random", "bug_recall"]
 
 
 def test_signature_normalisation_and_infra():
@@ -231,16 +231,16 @@ def test_coverage_holes(db):
 # ── legacy adapter + agent tools ────────────────────────────────────────────
 
 def test_ingest_legacy_csv(tmp_path):
-    from regman.ingest import ingest_csv
+    from regression_manager.ingest import ingest_csv
     r = ingest_csv(ROOT.parent / "data" / "jk_flipflop.csv", tmp_path / "legacy.db")
     assert r["runs"] == 50 and r["bins"] == 20
 
 
 def test_agent_tools(tmp_path, monkeypatch):
-    monkeypatch.setenv("REGMAN_DB", str(tmp_path / "agent.db"))
-    from regman import agent_tools as at
-    assert at.regman_generate_history(n_commits=6)["success"]
-    r = at.regman_plan_regression(budget=0.3)
+    monkeypatch.setenv("REGRESSION_DB", str(tmp_path / "agent.db"))
+    from regression_manager import agent_tools as at
+    assert at.generate_regression_history(n_commits=6)["success"]
+    r = at.plan_regression_run(budget=0.3)
     assert r["success"] and r["launch_order"]
-    bad = at.regman_plan_regression(touched_blocks=["nope"])
+    bad = at.plan_regression_run(touched_blocks=["nope"])
     assert bad["success"] is False and "unknown blocks" in bad["error"]

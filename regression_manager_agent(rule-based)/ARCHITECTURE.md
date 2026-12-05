@@ -1,4 +1,4 @@
-# Regression Manager — target architecture (v2, `regman/`)
+# Regression Manager — target architecture (v2, `regression_manager/`)
 
 The original engine (`src/phase*.py`) treats **one CSV row (one clock cycle) as a "test"**, and the only data is a single
 RTL commit. Without any history it cannot answer the question a regression manager has to answer:
@@ -6,45 +6,45 @@ RTL commit. Without any history it cannot answer the question a regression manag
 > *A new RTL commit just landed. Which (test, seed) runs should I launch, in what order, within this compute budget,
 > so that if the commit broke something we find out — and how sure are we?*
 
-`regman/` rebuilds the flow the way a verification team runs it: commits → regression runs → results database →
+`regression_manager/` rebuilds the flow the way a verification team runs it: commits → regression runs → results database →
 risk model + coverage model → budgeted selection → triage → feedback.
 
 ```
             ┌──────────────────────── data sources ────────────────────────┐
-            │  regman.generate   DUT models + bug-injecting commits +       │
+            │  regression_manager.generate   DUT models + bug-injecting commits +       │
             │                    UVM-style test library (directed/random)   │
-            │  regman.ingest     legacy CSVs (src/data/*.csv)               │
+            │  regression_manager.ingest     legacy CSVs (src/data/*.csv)               │
             │  (future)          JUnit XML, UCDB/URG text, LSF/CI logs      │
             └───────────────┬───────────────────────────────────────────────┘
                             ▼
-                 regman.store  (SQLite regression DB)
+                 regression_manager.store  (SQLite regression DB)
    commits · tests · runs(status, signature, runtime) · bins · run_bins · bug_truth*
                             │                         (*ground truth, evaluation only)
           ┌─────────────────┼──────────────────┬──────────────────────┐
           ▼                 ▼                  ▼                      ▼
-   regman.risk        regman.coverage     regman.triage          regman.closure
+   regression_manager.risk        regression_manager.coverage     regression_manager.triage          regression_manager.closure
    features from      covergroups:        signature buckets,     coverage holes
    history + diff,    coverpoints,        new vs known,          per covergroup,
    P(fail | commit)   crosses,            blame window           stimulus hints
    (logreg / GBT)     transitions
           └────────┬────────┘
                    ▼
-            regman.select   ILP (scipy.milp): max  (1-λ)·weighted-bin-coverage + λ·risk
+            regression_manager.select   ILP (scipy.milp): max  (1-λ)·weighted-bin-coverage + λ·risk
                             s.t. runtime ≤ budget, must-run policy (prev failures)
                             + prioritised launch order (risk first, then coverage/sec)
                    │
                    ▼
-            regman.evaluate  walk-forward replay over history: bug recall, fail recall,
+            regression_manager.evaluate  walk-forward replay over history: bug recall, fail recall,
                              faulty-commit detection, coverage retained, runtime, APFD
                              vs baselines (random, coverage-only, history-only, full)
                    │
                    ▼
-            regman.agent_tools → src/tools.py → LLM agent (Qwen via OpenRouter, optional)
+            regression_manager.agent_tools → src/tools.py → LLM agent (Qwen via OpenRouter, optional)
 ```
 
 ## Key design decisions
 
-| Concern | v1 (src/) | v2 (regman/) |
+| Concern | v1 (src/) | v2 (regression_manager/) |
 |---|---|---|
 | Unit of selection | CSV row = one cycle | `(test, seed)` run spanning hundreds of cycles |
 | History | 1 commit | N commits, full nightly regression per commit |
@@ -56,7 +56,7 @@ risk model + coverage model → budgeted selection → triage → feedback.
 | Flakiness | none | infra ERRORs separated from FAILs, flaky-rate feature |
 | Triage | none | normalised signatures, new-vs-known buckets, suspect-commit window |
 
-## Data model (`regman/store.py`)
+## Data model (`regression_manager/store.py`)
 
 * `commits(idx, sha, author, message, touched_modules, files, lines_changed)`
 * `tests(name, modules, kind, cycles, description)`
@@ -65,30 +65,42 @@ risk model + coverage model → budgeted selection → triage → feedback.
 * `bug_truth(commit_idx, module, bug_id, event)` — introduced/fixed, **never read by the selector**
 
 `root_cause` and `bug_truth` exist because the generator knows which injected bug produced each mismatch; real flows
-fill them from bug-tracker links after triage. They are only used by `regman.evaluate`.
+fill them from bug-tracker links after triage. They are only used by `regression_manager.evaluate`.
 
-## Running it
+## User flow
 
-```bash
-cd "regression_manager_agent(rule-based)"
-../.venv/bin/python -m regman generate --db output/regman/regression.db --commits 120
-../.venv/bin/python -m regman select   --db output/regman/regression.db --budget 0.2
-../.venv/bin/python -m regman evaluate --db output/regman/regression.db --budget 0.2
-../.venv/bin/python -m regman triage   --db output/regman/regression.db
-../.venv/bin/python -m regman holes    --db output/regman/regression.db
-../.venv/bin/python -m regman ingest   ../data/jk_flipflop.csv --db output/regman/legacy.db
+Run every command from the agent folder as `../.venv/bin/python -m regression_manager <command>`.
+Running it with no command, or with `guide`, prints this guide in the terminal.
+
 ```
+1 history  ➜  2 health  ➜  3 plan  ➜  4 launch  ➜  5 triage  ➜  6 coverage  ➜  7 trust
+          ↺ every run's results flow back into the history, so the next plan is smarter
+```
+
+| # | Step | When | Command | What you get |
+|---|---|---|---|---|
+| 1 | history | once, then nightly | `generate --commits 150`, or `ingest <csv>` | results DB: commits × (test, seed) runs × coverage |
+| 2 | health | start of the day | `status` | commit-health strip, per-block churn and fail rate |
+| 3 | plan | a commit lands | `select --touched counter --budget 0.2`, or `select --commit 147` | ordered launch list within the budget, with a reason per run |
+| 4 | launch | CI / compute farm | your simulator / LSF | run the list top-down, so likely failures come first |
+| 5 | triage | results are back | `triage --commit 147` | NEW / RECURRING / known / infra buckets, plus suspect commits |
+| 6 | coverage | before sign-off | `holes` | covergroup bins nothing has hit yet |
+| 7 | trust | weekly, or after tuning | `evaluate --budget 0.1 0.2` | escapes vs random, coverage-only and full regression |
+
+* `dashboard --touched counter comparator` shows health, plan, triage, holes and evaluation on one screen.
+* `../.venv/bin/python src/agent.py` lets you ask the same engine in plain English (needs `OPENROUTER_API_KEY`).
+* Each command ends with a "next ▸" hint pointing to the following step. `--no-color` gives plain text.
 
 ## Results (generated history: 150 commits, 46 candidate runs per commit, 29 injected bugs)
 
 Walk-forward over 130 commits (first 20 are warm-up); 52 had failures and 23 introduced a new bug.
-`regman` uses the logistic risk model plus the ILP solver, and the policy re-runs known failures.
+Regression Manager uses the logistic risk model plus the ILP solver, and the policy re-runs known failures.
 
 | Budget | Strategy | New bugs caught | Root causes caught | Failing runs caught | Coverage kept | Runtime | APFD |
 |---|---|---|---|---|---|---|---|
-| 10% | **regman** | 91% | 97% | 43% | 85% | 10% | 0.964 |
+| 10% | **Regression Manager** | 91% | 97% | 43% | 85% | 10% | 0.964 |
 | 10% | random | 82% | 79% | 16% | 78% | 10% | 0.903 |
-| 20% | **regman** | **100%** | 98% | 68% | 92% | 20% | 0.965 |
+| 20% | **Regression Manager** | **100%** | 98% | 68% | 92% | 20% | 0.965 |
 | 20% | random | 95% | 92% | 25% | 94% | 20% | 0.897 |
 | 20% | history only | 70% | 86% | 47% | 61% | 20% | 0.953 |
 | any | coverage only (v1-style) | 91% | 96% | 14% | 100% | 5% | 0.927 |
