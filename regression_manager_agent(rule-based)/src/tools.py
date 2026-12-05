@@ -9,6 +9,8 @@ Supports any digital circuit - auto-detects state columns from CSV.
 import json
 import os
 import re
+import sys
+import warnings
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 from pathlib import Path
@@ -1669,6 +1671,15 @@ TOOL_FUNCTIONS = {
     "generate_pdf_report": generate_pdf_report,
     "compare_selection_modes": compare_selection_modes,
 }
+
+# v2 engine (regman/): history-based, change-aware planning, triage and evaluation.
+try:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from regman.agent_tools import REGMAN_TOOL_DEFINITIONS, REGMAN_TOOL_FUNCTIONS
+    TOOL_DEFINITIONS.extend(REGMAN_TOOL_DEFINITIONS)
+    TOOL_FUNCTIONS.update(REGMAN_TOOL_FUNCTIONS)
+except ImportError as _e:  # pragma: no cover - keep v1 usable if v2 deps are missing
+    warnings.warn(f"regman tools unavailable: {_e}")
 
 
 def execute_tool(tool_name: str, arguments: dict) -> dict:

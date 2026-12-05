@@ -826,6 +826,17 @@ AVAILABLE TOOLS:
 * get_dataset_info: inspect dataset structure, statistics, and available columns
 * compare_selection_modes: compare multiple selection strategies
 
+V2 ENGINE TOOLS (regression history database: commits x (test, seed) runs x functional coverage):
+* regman_history_overview: project/regression status, recent commits, what is failing now
+* regman_plan_regression: change-aware, risk-based selective regression for a commit or for a NEW change
+  (touched_blocks from: jk_ff, t_ff, counter, comparator, subtractor) under a runtime budget
+* regman_triage: bucket a commit's failures (NEW / RECURRING / known / infra) with suspect commits
+* regman_coverage_holes: covergroup bins never hit
+* regman_evaluate: replay history to measure bug detection / escapes vs baselines
+Use the v2 tools whenever the user talks about commits, changes, nightly/CI regressions, triage,
+failures over time, or "what should I run". Use the CSV tools for questions about the legacy datasets.
+Report the launch order, budget used, risk captured and the model's reasons; never invent numbers.
+
 CORE OPERATING PRINCIPLES:
 1. If the user asks for "optimal coverage", "maximum coverage", "minimum redundant set", "critical path coverage", or similar, use ONLY run_greedy_coverage_selection unless the user explicitly requests another mode.
 2. If the user names a circuit without a file path, map it to the correct dataset above.
@@ -990,7 +1001,8 @@ RESPONSE RULES:
         if inferred_csv:
             routed_message = (
                 user_message
-                + f"\n\nDataset routing note: for this request use csv_path=\"{inferred_csv}\" unless user overrides it."
+                + f"\n\nDataset routing note: if you use a CSV dataset tool, use csv_path=\"{inferred_csv}\" unless user "
+                "overrides it. Commit/regression-planning questions go to the regman_* tools instead."
             )
 
         self.conversation_history.append({"role": "user", "content": routed_message})

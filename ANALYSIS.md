@@ -7,6 +7,10 @@ This document is a working base for discussing next-step improvements. Every fin
 
 ---
 
+> **2026-12-05 — v2 engine:** the roadmap in §8 is now partly implemented in `regression_manager_agent(rule-based)/regman/`
+> (regression DB, covergroup coverage, history-based risk model, ILP selection, triage, walk-forward evaluation).
+> See `regression_manager_agent(rule-based)/ARCHITECTURE.md` for the design and results.
+
 ## 0. Fix status (updated 2026-12-04, same day)
 
 Sections 4–6 describe the code **before** these fixes. They are kept as the record of what was wrong.
