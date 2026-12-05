@@ -31,22 +31,28 @@ def configure(color: Optional[bool] = None) -> None:
 
 
 # ── palette ─────────────────────────────────────────────────────────────────
-CYAN: RGB = (0, 215, 255)
-BLUE: RGB = (98, 160, 255)
-VIOLET: RGB = (170, 120, 255)
-MAGENTA: RGB = (255, 95, 215)
-GREEN: RGB = (80, 250, 123)
-LIME: RGB = (180, 240, 90)
-YELLOW: RGB = (241, 230, 120)
-ORANGE: RGB = (255, 170, 90)
-RED: RGB = (255, 85, 95)
-WHITE: RGB = (235, 238, 245)
-GREY: RGB = (130, 140, 170)
-DIM: RGB = (75, 82, 105)
-TRACK: RGB = (52, 56, 74)
+# Restrained scheme: neutrals for text and frames, one steel-blue accent for structure,
+# and desaturated green / amber / red used only where a value means good / watch / bad.
+ACCENT: RGB = (122, 162, 204)
+ACCENT_SOFT: RGB = (168, 190, 214)
+CYAN: RGB = ACCENT          # legacy names: every "decorative" hue now maps to the accent
+BLUE: RGB = ACCENT
+VIOLET: RGB = ACCENT
+MAGENTA: RGB = ACCENT
+GREEN: RGB = (118, 178, 132)
+LIME: RGB = (150, 178, 128)
+YELLOW: RGB = (206, 176, 106)
+ORANGE: RGB = (206, 148, 100)
+RED: RGB = (208, 104, 104)
+WHITE: RGB = (222, 225, 232)
+GREY: RGB = (136, 142, 158)
+DIM: RGB = (82, 87, 102)
+TRACK: RGB = (52, 55, 66)
 BLACK: RGB = (16, 18, 26)
 
-BLOCK_COLORS = {"jk_ff": CYAN, "t_ff": BLUE, "counter": ORANGE, "comparator": MAGENTA, "subtractor": GREEN}
+# Design blocks get quiet, low-saturation tints: enough to tell them apart, not enough to shout.
+BLOCK_COLORS = {"jk_ff": (122, 162, 204), "t_ff": (150, 150, 190), "counter": (190, 160, 120),
+                "comparator": (176, 140, 164), "subtractor": (130, 170, 150)}
 
 
 def _code(c: RGB, bg: bool = False) -> str:
@@ -81,14 +87,14 @@ def mix(a: RGB, b: RGB, t: float) -> RGB:
     return tuple(round(x + (y - x) * t) for x, y in zip(a, b))  # type: ignore[return-value]
 
 
-def ramp(t: float, stops: Sequence[RGB] = (RED, ORANGE, YELLOW, LIME, GREEN)) -> RGB:
+def ramp(t: float, stops: Sequence[RGB] = (RED, YELLOW, GREEN)) -> RGB:
     """Colour along a multi-stop scale, t in [0, 1]."""
     t = min(max(t, 0.0), 1.0) * (len(stops) - 1)
     i = min(int(t), len(stops) - 2)
     return mix(stops[i], stops[i + 1], t - i)
 
 
-def gradient(text: str, stops: Sequence[RGB] = (CYAN, VIOLET, MAGENTA), bold: bool = True) -> str:
+def gradient(text: str, stops: Sequence[RGB] = (ACCENT_SOFT, ACCENT), bold: bool = True) -> str:
     if not _Cfg.color:
         return text
     n = max(len(text) - 1, 1)
@@ -241,7 +247,7 @@ def block_chip(block: str) -> str:
 
 # ── layout ──────────────────────────────────────────────────────────────────
 
-FRAME: RGB = (88, 96, 124)
+FRAME: RGB = (78, 84, 100)
 
 
 def panel(title: str, body: Iterable[str], color: RGB = CYAN, w: Optional[int] = None,
@@ -327,7 +333,7 @@ def banner(tagline: str, info: Sequence[str] = ()) -> List[str]:
     else:
         for i, line in enumerate(rows):
             t = i / (len(rows) - 1)
-            stops = (mix(CYAN, BLUE, t), VIOLET, mix(MAGENTA, ORANGE, t))
+            stops = (mix(ACCENT_SOFT, WHITE, 0.3), ACCENT, mix(ACCENT, GREY, 0.4))
             out.append(pad(gradient(line, stops), w, "^"))
     out.append("")
     out.append(pad(paint(tagline, GREY, italic=True), w, "^"))

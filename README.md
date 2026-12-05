@@ -67,7 +67,15 @@ Every panel reads the same way:
 - **Headline (▸):** the answer, in plain English.
 - **Grey line:** what the panel shows.
 - **Details:** the supporting figures, with a legend that defines each metric.
-- **Colour:** used only for meaning. Green is good, amber is a warning, red is bad.
+- **Colour:** used only for meaning. Text and frames stay neutral grey and white, and section titles share one steel-blue accent.
+  Colour appears only where a value needs judging:
+
+  | Colour | Meaning | Example |
+  |---|---|---|
+  | muted green | good | passing commit, coverage closed, bug caught |
+  | amber | worth a look | 1–2 failures, infra error, rising fail rate |
+  | soft red | bad | 3+ failures, high fail chance, new bug |
+  | pale tints | which design block | the small ■ next to `jk_ff`, `counter`, … |
 
 ### 1 · History: build the results database
 

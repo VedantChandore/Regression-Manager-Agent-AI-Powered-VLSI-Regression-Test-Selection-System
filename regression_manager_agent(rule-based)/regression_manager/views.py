@@ -21,13 +21,14 @@ from .ui import (BLUE, CYAN, DIM, FRAME, GREEN, GREY, MAGENTA, ORANGE, RED, VIOL
 STRATEGY_LABEL = {"regression_manager": "Regression Manager", "coverage_only": "Coverage-only (old engine)",
                   "history_only": "History-only", "random": "Random pick", "full": "Full regression"}
 
-ACCENT = BLUE           # neutral quantity bars
+ACCENT = ui.ACCENT      # neutral quantity bars
 GOOD, WARN, BAD = GREEN, YELLOW, RED
 
-# Workflow steps: number, short name, title colour
-FLOW = [("1", "history", CYAN), ("2", "health", BLUE), ("3", "plan", VIOLET),
-        ("4", "launch", MAGENTA), ("5", "triage", ORANGE), ("6", "coverage", YELLOW),
-        ("7", "trust", GREEN)]
+# Workflow steps: number, short name, title colour (one accent for all, so colour carries meaning
+# only where a value is good / watch / bad)
+FLOW = [(n, name, ui.ACCENT) for n, name in
+        (("1", "history"), ("2", "health"), ("3", "plan"), ("4", "launch"),
+         ("5", "triage"), ("6", "coverage"), ("7", "trust"))]
 _STEP_COLOR = {n: c for n, _, c in FLOW}
 
 
@@ -172,7 +173,7 @@ def view_health(db, st: Optional[dict] = None) -> List[str]:
             return paint("■", BAD if r["FAIL"] >= 3 else ORANGE)
         if r["ERROR"]:
             return paint("■", WARN)
-        return paint("■", (60, 160, 100))
+        return paint("■", GOOD)
     strip = "".join(cell(r) for _, r in recent.iterrows())
     touched = commits.set_index("idx").loc[recent.index, "touched"]
     marks = "".join(paint("▲", GREY) if t else " " for t in touched)
@@ -197,7 +198,7 @@ def view_health(db, st: Optional[dict] = None) -> List[str]:
             paint(pad("failing runs", label_w), GREY) + spark,
             paint(pad("RTL edited", label_w), GREY) + marks,
             " " * label_w + axis,
-            *legend(paint("■", (60, 160, 100)) + " all pass", paint("■", ORANGE) + " 1–2 fail",
+            *legend(paint("■", GOOD) + " all pass", paint("■", ORANGE) + " 1–2 fail",
                     paint("■", BAD) + " 3+ fail", paint("■", WARN) + " infra error only",
                     paint("▲", GREY) + " design files changed", indent=label_w),
             ""]

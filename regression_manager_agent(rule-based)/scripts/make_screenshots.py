@@ -100,7 +100,9 @@ def to_svg(ansi: str, title: str) -> str:
         lines.pop(0)
     # The block-letter banner relies on a terminal's tight line spacing; in the SVG it is drawn
     # as a real gradient title occupying the same rows.
-    marks = [i for i, l in enumerate(lines[:20]) if "██" in SGR.sub("", l) or "╚═" in SGR.sub("", l)]
+    # Banner rows mix full blocks with box-drawing shadows (╗ ║ ╚ ═); plain bar charts have no shadows.
+    marks = [i for i, l in enumerate(lines[:20]) if any(c in SGR.sub("", l) for c in "╗╔╝╚║═")
+             and ("█" in SGR.sub("", l) or "╚═" in SGR.sub("", l))]
     banner = list(range(marks[0], marks[-1] + 1)) if marks else []
     width = int(PAD_X * 2 + COLS * CW)
     height = int(PAD_TOP + len(lines) * LH + PAD_BOTTOM)
@@ -118,8 +120,8 @@ def to_svg(ansi: str, title: str) -> str:
         h = (banner[-1] - banner[0] + 1) * LH
         size = h * 0.36
         out += ['<defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="0">'
-                '<stop offset="0" stop-color="#00d7ff"/><stop offset="0.5" stop-color="#aa78ff"/>'
-                '<stop offset="1" stop-color="#ffaa5a"/></linearGradient></defs>',
+                '<stop offset="0" stop-color="#c6d4e4"/><stop offset="0.5" stop-color="#7aa2cc"/>'
+                '<stop offset="1" stop-color="#8a9bb0"/></linearGradient></defs>',
                 f'<text x="{width / 2}" y="{top + h * 0.45:.1f}" text-anchor="middle" font-size="{size:.1f}" '
                 f'font-weight="900" letter-spacing="{size * 0.12:.1f}" fill="url(#g)">REGRESSION</text>',
                 f'<text x="{width / 2}" y="{top + h * 0.92:.1f}" text-anchor="middle" font-size="{size:.1f}" '
