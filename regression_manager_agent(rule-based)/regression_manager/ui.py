@@ -130,6 +130,44 @@ def clip_ansi(s: str, w: int) -> str:
     return "".join(out) + ("\x1b[0m" if _Cfg.color else "") + paint("…", GREY)
 
 
+_TOKEN_RE = re.compile(r"(\x1b\[[0-9;]*m)")
+
+
+def wrap_ansi(s: str, w: int, indent: int = 0) -> List[str]:
+    """Word-wrap a coloured string to w visible columns. Colours that are open at a line break
+    are closed on that line and re-opened on the next; continuation lines get `indent` spaces."""
+    if vlen(s) <= w:
+        return [s]
+    words: List[List[str]] = [[]]          # each word = list of tokens (codes and text)
+    for tok in _TOKEN_RE.split(s):
+        if not tok:
+            continue
+        if _TOKEN_RE.fullmatch(tok):
+            words[-1].append(tok)
+            continue
+        parts = tok.split(" ")
+        for k, part in enumerate(parts):
+            if k:
+                words.append([])
+            if part:
+                words[-1].append(part)
+    lines, cur, cur_len, active = [], "", 0, ""
+    for word in words:
+        wl = sum(len(t) for t in word if not _TOKEN_RE.fullmatch(t))
+        limit = w - (indent if lines else 0)
+        if cur_len and cur_len + 1 + wl > limit:
+            lines.append(cur + ("\x1b[0m" if active and _Cfg.color else ""))
+            cur, cur_len = active, 0
+        sep = " " if cur_len else ""
+        cur += sep + "".join(word)
+        cur_len += len(sep) + wl
+        for t in word:
+            if _TOKEN_RE.fullmatch(t):
+                active = "" if t == "\x1b[0m" else active + t
+    lines.append(cur)
+    return [lines[0]] + [" " * indent + l for l in lines[1:]]
+
+
 def fit_columns(blocks: Sequence[List[str]], avail: int, gaps: Sequence[int] = (6, 4, 2)) -> List[str]:
     """Side by side if they fit in `avail` columns, otherwise wrap blocks onto further rows."""
     for g in gaps:
@@ -203,14 +241,20 @@ def block_chip(block: str) -> str:
 
 # ── layout ──────────────────────────────────────────────────────────────────
 
+FRAME: RGB = (88, 96, 124)
+
+
 def panel(title: str, body: Iterable[str], color: RGB = CYAN, w: Optional[int] = None,
-          subtitle: str = "", icon: str = "◆") -> List[str]:
+          subtitle: str = "", icon: str = "◆", title_color: Optional[RGB] = None) -> List[str]:
+    """Rounded box. With `title_color` the frame is `color` and the title a solid colour;
+    otherwise the title is drawn as a gradient."""
     w = w or width()
     inner = w - 4
-    head = f" {icon} {title} " if title else ""
+    head = f" {icon} {title} " if title and icon else (f" {title} " if title else "")
     sub = f" {subtitle} " if subtitle else ""
     top_fill = w - 2 - vlen(head) - vlen(sub) - 1
-    top = (paint("╭─", color) + (gradient(head) if title else "") + paint("─" * max(top_fill, 0), color)
+    title_txt = paint(head, title_color, bold=True) if title_color else gradient(head)
+    top = (paint("╭─", color) + (title_txt if title else "") + paint("─" * max(top_fill, 0), color)
            + paint(sub, GREY, italic=True) + paint("╮", color))
     lines = [top]
     for line in body:

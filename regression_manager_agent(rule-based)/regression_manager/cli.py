@@ -134,9 +134,9 @@ def main(argv=None):
     elif a.cmd == "status":
         db = _db(a.db)
         _banner(a.db)
-        ui.emit(views.view_overview(db))
-        ui.emit(views.view_blocks(db))
-        ui.emit(views.hint("plan the next commit", "select --touched counter --budget 0.2"))
+        ui.emit(views.flow_line(["2"]))
+        ui.emit(views.view_health(db))
+        ui.emit(views.hint("plan the jobs for the next change", "select --touched counter --budget 0.2"))
 
     elif a.cmd == "select":
         from .engine import plan_regression
@@ -146,7 +146,7 @@ def main(argv=None):
             print(json.dumps(r, indent=2, default=str))
             return
         ui.emit(views.view_plan(r, a.top))
-        ui.emit(views.hint("launch these runs in this order; when results are back", "triage"))
+        ui.emit(views.hint("launch the jobs top to bottom; when results are back", "triage"))
 
     elif a.cmd == "evaluate":
         db = _db(a.db)
@@ -160,7 +160,7 @@ def main(argv=None):
     elif a.cmd == "triage":
         from .engine import triage
         ui.emit(views.view_triage(triage(_db(a.db), a.commit)))
-        ui.emit(views.hint("fix NEW buckets first (start with the suspect commits), rerun infra; then check coverage",
+        ui.emit(views.hint("debug NEW problems first, starting at the suspect commit; rerun infra errors; then",
                            "holes"))
 
     elif a.cmd == "holes":
@@ -171,28 +171,31 @@ def main(argv=None):
     elif a.cmd == "dashboard":
         from .engine import coverage_holes, plan_regression, triage
         db = _db(a.db)
-        _banner(a.db, [ui.paint(f"budget {a.budget:.0%}", ui.WHITE)])
-        ui.emit(views.view_flow())
-        ui.emit(views.view_overview(db))
-        ui.emit(views.view_blocks(db))
-        with _status("training risk model and solving ILP"):
+        # compute everything first, then print: summary on top, details per workflow step below
+        with _status("reading regression history"):
+            st = views.health_stats(db)
+        with _status("training risk model and solving the job selection"):
             plan = plan_regression(db, a.commit, a.touched, a.lines, a.budget)
-        ui.emit(views.view_plan(plan, a.top))
-        # Triage the requested commit, else the most recent commit that had RTL failures.
         ref = a.commit if a.commit is not None else db.last_commit_idx()
-        if a.commit is None:
-            runs = db.runs()
-            red = runs.loc[runs.status == "FAIL", "commit_idx"]
+        if a.commit is None:   # triage the most recent commit that actually had design failures
+            red = st["runs"].loc[st["runs"].status == "FAIL", "commit_idx"]
             tri_ref = int(red.max()) if len(red) else ref
         else:
             tri_ref = ref
-        ui.emit(views.view_triage(triage(db, tri_ref)))
-        # Coverage the plan gives up, relative to the full regression of the reference commit.
-        keys = [l["run"] for l in plan["launch_order"]]
-        ui.emit(views.view_holes(coverage_holes(db, ref, keys)))
-        if not a.no_eval:
-            ui.emit(views.view_eval(_evaluate_all(db, a.eval_budget, "logreg", 20)))
-        ui.emit(views.hint("full step-by-step guide", "guide"))
+        tri = triage(db, tri_ref)
+        holes = coverage_holes(db, ref, [l["run"] for l in plan["launch_order"]])
+        evals = None if a.no_eval else _evaluate_all(db, a.eval_budget, "logreg", 20)
+
+        _banner(a.db, [ui.paint(f"budget {a.budget:.0%} of a full regression", ui.WHITE)])
+        ui.emit(views.flow_line())
+        ui.emit(views.view_glance(st, plan, tri, holes, evals))
+        ui.emit(views.view_health(db, st))
+        ui.emit(views.view_plan(plan, a.top))
+        ui.emit(views.view_triage(tri))
+        ui.emit(views.view_holes(holes))
+        if evals:
+            ui.emit(views.view_eval(evals))
+        ui.emit(views.hint("every step on its own, with all its options", "guide"))
 
     elif a.cmd == "ingest":
         from .ingest import ingest_csv
